@@ -166,9 +166,10 @@ def build(args) -> Path:
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'regions.geojson'
         path.write_text(json.dumps(collection, ensure_ascii=False))
-        # (-r1: every point in every zoom, as tippecanoe thins points at low zooms by default.)
+        # (-r1: every point in every zoom, as tippecanoe thins points at low zooms by default. No --attribution: Natural
+        # Earth is in the public domain, and a map that shows the names needs no credit.)
         subprocess.run(['tippecanoe', '-o', str(archive), '--force', '--quiet', '-l', 'regions', '-Z0', f'-z{MAXZOOM}', '-r1',
-                        '--no-feature-limit', '--no-tile-size-limit', '--attribution=Natural Earth',
+                        '--no-feature-limit', '--no-tile-size-limit',
                         '--name=Natural Earth regions', '--description=The names of the physical regions of Natural Earth, 1:10m, as points.',
                         str(path)], check=True)
     sources = json.loads((ROOT / 'sources.json').read_text())

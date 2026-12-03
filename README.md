@@ -190,5 +190,6 @@ source** runs once a month: it downloads the sources and fails when the SHA-256 
 
 ## License
 
-The code is under the MIT license ([LICENSE](LICENSE)). Natural Earth is in the public domain, and so are the tiles;
-a credit to Natural Earth is welcome.
+The code is under the MIT license ([LICENSE](LICENSE)). Natural Earth is in the public domain, and so are the tiles.
+A map needs no credit for them, so the PMTiles archives have no `attribution` in their metadata, and a map that reads
+them shows none.

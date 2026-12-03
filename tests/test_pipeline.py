@@ -66,6 +66,13 @@ class Pipeline(unittest.TestCase):
         self.assertIn('21 .png tiles', result.stderr)
         self.assertIn('21 .webp tiles', result.stderr)
 
+    def test_the_archive_has_no_attribution(self):
+        # (No credit, which a map would show: Natural Earth is in the public domain.)
+        from pmtiles.reader import MmapSource, Reader
+        with open(self.out / 'ne2sr.pmtiles', 'rb') as f:
+            metadata = Reader(MmapSource(f)).metadata()
+        self.assertNotIn('attribution', metadata)
+
     def test_png_is_the_webp_decoded(self):
         for z, x, y in ((0, 0, 0), (2, 3, 1)):
             tile = self.out / 'ofm/ne2sr' / str(z) / str(x)
