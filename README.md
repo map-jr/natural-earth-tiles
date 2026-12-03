@@ -7,6 +7,12 @@ antimeridian, built and checked by a GitHub Action and published as GitHub relea
 - **`ne2sr-ofm.tar.gz`**: the same tiles as files, as PNG and WebP, in the layout of the `natural_earth` asset of
   [OpenFreeMap](https://openfreemap.org/), and made the same way, so that it can take the place of that asset as it is.
 
+The releases also have the names of the physical regions of Natural Earth (mountain ranges, deserts, plateaus,
+basins) as vector tiles:
+
+- **`ne-regions.pmtiles`**: one point for each region, where its name goes, in a PMTiles archive of vector tiles. See
+  [The region names](#the-region-names).
+
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
 transparent pixels at 180 degrees, at zooms 0, 1, 3 and 5, and a transparent last row at about 85° S at zooms 4 and 6.
 These tiles are made from the source again, and a check (`scripts/check.py`) stops a release that has such pixels.
@@ -20,6 +26,8 @@ The files of the latest release:
 | [`ne2sr.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne2sr.pmtiles) | The WebP tiles in one PMTiles archive |
 | [`ne2sr-ofm.tar.gz`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne2sr-ofm.tar.gz) | `ofm/ne2sr/{z}/{x}/{y}.png` and `.webp` |
 | [`ne2sr.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne2sr.build.json) | The settings of the build and the versions of the tools |
+| [`ne-regions.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-regions.pmtiles) | The names of the physical regions as vector tiles |
+| [`ne-regions.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-regions.build.json) | The settings of the build of the regions and the versions of the tools |
 | [`SHA256SUMS`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/SHA256SUMS) | The SHA-256 of each file |
 
 A release is a file to download, not a tile server: host the files where a map can read them (a bucket, a static web
@@ -47,6 +55,43 @@ about twice the size: `build.py --lossless-png` makes them.
 Zoom 6 is warped from the source with cubic resampling. At 512 pixels a tile of zoom 6 has about 1.2 km per pixel at
 the equator, a little finer than the source (about 1.85 km), so a higher zoom would add no detail: a map draws zoom 6
 larger above it. Each lower zoom is the average of 2 x 2 pixels of the zoom above.
+
+## The region names
+
+| | |
+|---|---|
+| Source | The regions of Natural Earth 5.1.2 at 1:10m (`ne_10m_geography_regions_polys`), from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), checked by its SHA-256 in `sources.json` |
+| What | 482 regions: mountain ranges, deserts, plateaus, plains, basins, deltas, valleys, lowlands, tundra, depressions, peninsulas, wetlands, gorges, foothills, isthmuses and other named areas, of a scalerank of 7 or less. Islands, coasts and continents are left out, as the schema of OpenMapTiles names them, and so are capes and subcontinents. |
+| Tiles | Mapbox Vector Tiles, zooms 0 to 5, one layer `regions` of points. Each point is in every zoom. |
+| Size | About 1.1 MB |
+
+Each region is one point, inside its largest polygon and as far as can be from its edges. tippecanoe makes the label
+points of polygons from the polygons that it simplifies for each zoom, so a long, thin region such as the Rocky
+Mountains would have none at low zooms; `scripts/regions.py` makes the points itself. A name is kept once, for the
+largest of the regions that have it.
+
+| Property | What it is |
+|---|---|
+| `name` | The English name, in the case of the other names: `Rocky Mountains`, where the source has `ROCKY MOUNTAINS` for the largest regions |
+| `name:<language>` | The names of Natural Earth in 25 languages, by the keys of OpenMapTiles: `name:de`, `name:ja`, ... |
+| `class` | `range`, `desert`, `plateau`, `plain`, `basin`, `delta`, `valley`, `lowland`, `tundra`, `depression`, `peninsula`, `wetland`, `gorge`, `foothills`, `isthmus` or `region` |
+| `rank` | The scalerank of Natural Earth: 0 is the largest |
+| `min_label` | The zoom from which Natural Earth labels the region |
+
+A style chooses the zoom of each name with a filter on `min_label`, as
+[map-jr-styles](https://github.com/map-jr/map-jr-styles) does from one zoom before it:
+
+```json
+{
+  "id": "region_label",
+  "type": "symbol",
+  "source": "regions",
+  "source-layer": "regions",
+  "maxzoom": 10,
+  "filter": ["<=", ["get", "min_label"], ["+", ["zoom"], 1]],
+  "layout": {"text-field": ["get", "name"], "text-transform": "uppercase", "symbol-sort-key": ["get", "rank"]}
+}
+```
 
 ## Use
 
@@ -96,8 +141,14 @@ python scripts/build.py --source work/src/NE2_HR_LC_SR.tif --out work/out
 python scripts/check.py --out work/out
 ```
 
+For the region names, with tippecanoe 2.17 or later on the PATH (`apt-get install tippecanoe` on Ubuntu 24.04):
+
+```bash
+python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
+```
+
 `fetch.py` downloads the zip of Natural Earth, stops when its SHA-256 is not the one in `sources.json`, and unzips the
-GeoTIFF. `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
+GeoTIFF (for the regions, it downloads the GeoJSON). `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
 on 4 cores, most of it in encoding the tiles. `check.py` checks every tile: each is there, is 512 x 512 pixels and
 opaque, each PNG tile has the pixels of its WebP tile, and the PMTiles archive holds the WebP tiles. It also checks any
 folder of tiles in the same layout:
@@ -106,7 +157,9 @@ folder of tiles in the same layout:
 python scripts/check.py --folder path/to/ofm/ne2sr --maxzoom 6 --no-pmtiles
 ```
 
-The tests build tiles of a small synthetic world, check them, and test that they have no seam at 180 degrees:
+The tests build tiles of a small synthetic world, check them, and test that they have no seam at 180 degrees. They
+also test the points and the names of the regions, and build an archive of a few regions when tippecanoe is on the
+PATH:
 
 ```bash
 python -m unittest discover tests -v
@@ -126,11 +179,13 @@ OpenFreeMap do.
 ## Release
 
 Run the workflow **Release** from the Actions tab, on `main`, with a version such as `1.0.0`. It tests, downloads the
-source, builds, checks, and makes the release `v<version>` with the files above. A new version is for a new source, a
+sources, builds the raster tiles and the region names, checks, and makes the release `v<version>` with the files
+above. Two builds of the archive of the regions from the same source were not the same bytes, so a site that copies
+it checks it by the `SHA256SUMS` of its release. A new version is for a new source, a
 change of the tiles, or a fix.
 
 Natural Earth has not changed its rasters in years, so the tiles are not built on a schedule. The workflow **Check
-source** runs once a month: it downloads the source and fails when its SHA-256 is no longer the one in
+source** runs once a month: it downloads the sources and fails when the SHA-256 of one is no longer the one in
 `sources.json`. Then check the new file, update `sources.json`, and make a release.
 
 ## License

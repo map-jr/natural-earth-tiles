@@ -3,6 +3,8 @@
 # - ne2sr.pmtiles: the WebP tiles as one PMTiles archive
 # - ne2sr-ofm.tar.gz: ofm/ne2sr/{z}/{x}/{y}.webp and .png (the WebP decoded), as the natural_earth asset of OpenFreeMap
 # - ne2sr.build.json: the settings and the versions of the tools
+# - ne-regions.pmtiles: the names of the physical regions of Natural Earth, as vector tiles (scripts/regions.py)
+# - ne-regions.build.json: its settings and the versions of the tools
 # - SHA256SUMS
 #
 # Start it from the Actions tab (Run workflow, on main) with the version.
@@ -46,18 +48,21 @@ jobs:
           python-version: '3.13'
           cache: pip
       - run: pip install -r requirements.txt
+      - run: sudo apt-get update -q && sudo apt-get install -y -q tippecanoe
       - run: python -m unittest discover tests
       - name: Download the source
         run: echo "SOURCE=$(python scripts/fetch.py ne2sr work/src)" >> "$GITHUB_ENV"
       - run: python scripts/build.py --source "$SOURCE" --out work/out
       - run: python scripts/check.py --out work/out
+      - name: Build the regions
+        run: python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
       - name: Package
         run: |
           mkdir work/release
           # The same bytes for the same tiles: sorted names, fixed times and owners, no name or time in the gzip header.
           tar --sort=name --mtime='2012-07-16 00:00Z' --owner=0 --group=0 --numeric-owner -C work/out -cf - ofm \
             | gzip -n -9 > work/release/ne2sr-ofm.tar.gz
-          cp work/out/ne2sr.pmtiles work/out/ne2sr.build.json work/release/
+          cp work/out/ne2sr.pmtiles work/out/ne2sr.build.json work/out/ne-regions.pmtiles work/out/ne-regions.build.json work/release/
           (cd work/release && sha256sum * > SHA256SUMS)
           ls -l work/release
       - name: Make the release
@@ -66,6 +71,8 @@ jobs:
             echo "Natural Earth II with Shaded Relief (1:10m) as Web Mercator tiles of 512 pixels, zooms 0 to 6."
             echo
             echo "Source: \`$(jq -r .ne2sr.url sources.json)\` (Natural Earth raster $(jq -r .ne2sr.version sources.json)), SHA-256 \`$(jq -r .ne2sr.sha256 sources.json)\`."
+            echo
+            echo "The names of the physical regions of Natural Earth as vector tiles, zooms 0 to 5 (\`ne-regions.pmtiles\`). Source: \`$(jq -r .regions.url sources.json)\` (Natural Earth $(jq -r .regions.version sources.json)), SHA-256 \`$(jq -r .regions.sha256 sources.json)\`."
             echo
             echo '```'
             cat work/release/SHA256SUMS
