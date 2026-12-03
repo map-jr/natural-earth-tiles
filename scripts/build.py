@@ -224,8 +224,8 @@ def write_pmtiles(args, folder: Path, path: Path) -> None:
             },
             {
                 'name': args.title,
+                # (No attribution: Natural Earth is in the public domain, and a map that shows the tiles needs no credit.)
                 'description': f'{args.title}, 1:10m, from Natural Earth. Tiles of {args.tile_size} pixels.',
-                'attribution': '<a href="https://www.naturalearthdata.com/">Natural Earth</a>',
                 'type': 'baselayer',
                 'format': 'webp',
                 'tileSize': args.tile_size,

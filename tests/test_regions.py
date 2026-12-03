@@ -97,6 +97,8 @@ class Archive(unittest.TestCase):
                 header = reader.header()
                 self.assertEqual(header['tile_type'], TileType.MVT)
                 self.assertEqual((header['min_zoom'], header['max_zoom']), (0, regions.MAXZOOM))
+                # (No credit, which a map would show: Natural Earth is in the public domain.)
+                self.assertNotIn('attribution', reader.metadata())
                 # (Both names are in the tile of zoom 0, and the tile of zoom 5 under the plain has its name.)
                 world = gzip.decompress(reader.get(0, 0, 0))
                 self.assertIn(b'Great Plain', world)
