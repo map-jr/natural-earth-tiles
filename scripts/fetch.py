@@ -1,8 +1,9 @@
-"""Download a Natural Earth raster named in sources.json, check its SHA-256, and unzip it.
+"""Download a Natural Earth source named in sources.json, check its SHA-256, and unzip it when it is a zip.
 
     python scripts/fetch.py ne2sr work/src
+    python scripts/fetch.py regions work/src
 
-Prints the path of the GeoTIFF. Stops when the file on the server differs from the one in sources.json: Natural Earth
+Prints the path of the file to build from: the GeoTIFF of the zip (`tif`), or the downloaded file itself. Stops when the file on the server differs from the one in sources.json: Natural Earth
 has published a new version, and sources.json needs the new hash (and a new release of the tiles).
 """
 
@@ -39,6 +40,9 @@ def main(name: str, out_dir: str) -> None:
             'Natural Earth has changed the file: check it, then update sources.json.'
         )
 
+    if 'tif' not in source:
+        print(archive)
+        return
     tif = out / source['tif']
     if not tif.is_file():
         with zipfile.ZipFile(archive) as z:
