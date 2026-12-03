@@ -16,8 +16,8 @@ basins) as vector tiles:
 And a base map from the vector data of Natural Earth, for a map that needs no credit:
 
 - **`ne-basemap.pmtiles`**: the sea, lakes, rivers, glaciers, built-up areas, borders, roads, railways, airports,
-  peaks, and the names of continents, countries, states, counties (of the United States), cities, seas and lakes, as vector tiles of zooms 0 to 7. See
-  [The base map](#the-base-map).
+  peaks, and the names of continents, countries, states, counties (of the United States), cities, seas and lakes, as
+  vector tiles of zooms 0 to 7. See [The base map](#the-base-map).
 
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
 transparent pixels at 180 degrees, at zooms 0, 1, 3 and 5, and a transparent last row at about 85° S at zooms 4 and 6.
