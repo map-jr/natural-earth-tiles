@@ -1,6 +1,6 @@
-# Once a month, downloads the Natural Earth sources (the raster, the regions and the files of the base map) and
-# compares their SHA-256 with sources.json. The run fails when Natural Earth has changed a file: then check the new file,
-# update sources.json and make a new release.
+# Once a month, downloads the sources (the raster, the regions and the files of the base map of Natural Earth, the
+# borders of the LSIB, and the files of the Census Bureau of the United States in detail) and compares their SHA-256 with sources.json. The run
+# fails when a source has changed a file: then check the new file, update sources.json and make a new release.
 name: Check source
 on:
   schedule:
@@ -11,7 +11,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,3 +20,5 @@ jobs:
       - run: python scripts/fetch.py ne2sr "$RUNNER_TEMP/src"
       - run: python scripts/fetch.py regions "$RUNNER_TEMP/src"
       - run: python scripts/fetch.py basemap "$RUNNER_TEMP/src/basemap"
+      - run: python scripts/fetch.py lsib "$RUNNER_TEMP/src/basemap"
+      - run: python scripts/fetch.py usdetail "$RUNNER_TEMP/src/usdetail"

@@ -1,5 +1,7 @@
 numpy==2.5.3
 pillow==13.0.0
 pmtiles==3.8.1
+pyogrio==0.13.0
 pyoxipng==9.1.1
 rasterio==1.5.2
+shapely==2.2.0
