@@ -46,8 +46,14 @@ RAIL_ZOOM = {4: 4, 5: 5, 6: 5, 7: 6, 8: 6, 9: 7, 10: 7}
 SEAS = {'ocean', 'sea', 'gulf', 'bay', 'strait', 'sound', 'channel', 'lagoon', 'fjord', 'inlet'}
 # The kinds of border of a country, by the featurecla of Natural Earth: those that are not settled are `disputed`.
 SETTLED = {'International boundary (verify)', 'Overlay limit', 'Lease limit'}
-# The borders of states and provinces that are drawn: not the statistical ones.
-STATE_LINES = {'Admin-1 boundary', 'Admin-1 region boundary'}
+# The borders of states and provinces, by the featurecla of Natural Earth. Each part of a border has one class: a
+# `statistical boundary` is a border of states that is also one of a group of them (a division of the census of the
+# United States, a federal district of Russia), a `statistical meta bounds` one of a larger group (a region of the
+# census), and a `boundary indicator` a border across water (the Potomac, the Delaware). All of them are borders of
+# states: without them a third of the borders of the states of the United States are missing. Only the lines that
+# Natural Earth does not recognize are left out.
+STATE_LINES = {'Admin-1 boundary', 'Admin-1 region boundary', 'Admin-1 statistical boundary',
+               'Admin-1 statistical meta bounds', 'Admin-1 boundary indicator'}
 # The places that are drawn: not a scientific station, a weather station or a historic place.
 PLACES = {'Populated place', 'Populated Place', 'Admin-0 capital', 'Admin-0 capital alt', 'Admin-0 region capital',
           'Admin-1 capital', 'Admin-1 region capital'}
@@ -100,6 +106,35 @@ def zoom(v, default=0) -> int:
     return max(0, min(MAXZOOM, int(math.floor(number(v, default)))))
 
 
+# The smallest polygon worth drawing, in square pixels of a tile of 512 pixels: a lake, a glacier or an island is in
+# the tiles from the zoom where Natural Earth shows it, or from the first zoom where it is at least this large, if that
+# is sooner. The zooms of Natural Earth come late for tiles of 512 pixels: by them alone there would be no lake at
+# zoom 0 (not the Caspian Sea), and 1,480 of the 3,284 lakes would come in a zoom after they are 8 by 8 pixels. A
+# built-up area needs 8 by 8 pixels: there are 11,878 of them, and most are small towns.
+SEEN = 16
+SEEN_URBAN = 64
+EARTH = 2 * math.pi * 6378137
+
+
+def area(geometry) -> float:
+    """The area of a polygon or multipolygon in Web Mercator, in square metres (its holes taken out)."""
+    def ring(r):
+        xy = [(math.radians(x) * 6378137, 6378137 * math.log(math.tan(math.pi / 4 + math.radians(max(-85.0511, min(85.0511, y))) / 2)))
+              for x, y, *_ in r]
+        return abs(sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(xy, xy[1:] + xy[:1]))) / 2
+    polygons = [geometry['coordinates']] if geometry['type'] == 'Polygon' else geometry['coordinates'] if geometry['type'] == 'MultiPolygon' else []
+    return sum(max(0.0, ring(rings[0]) - sum(ring(h) for h in rings[1:])) for rings in polygons if rings)
+
+
+def seen(geometry, z: int, pixels: float = SEEN) -> int:
+    """The zoom of a polygon: `z`, or the first zoom where it covers `pixels` square pixels, if that is sooner."""
+    a = area(geometry)
+    for first in range(z):
+        if a / (EARTH / (512 * 2 ** first)) ** 2 >= pixels:
+            return first
+    return z
+
+
 def names(p: dict) -> dict:
     """`name`, `name_en` and `name:<language>`, from a feature of Natural Earth."""
     out = {}
@@ -131,24 +166,25 @@ def water(read):
     for source in ('ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'):
         for f in read(source):
             p = f['properties']
-            yield feature(f['geometry'], {'class': LAKES.get(get(p, 'featurecla'), 'lake')}, zoom(get(p, 'min_zoom'), MAXZOOM))
+            yield feature(f['geometry'], {'class': LAKES.get(get(p, 'featurecla'), 'lake')},
+                          seen(f['geometry'], zoom(get(p, 'min_zoom'), MAXZOOM)))
 
 
 def land(read):
     """The small islands, which the polygon of the ocean covers: a style draws them in the color of the land."""
     for f in read('ne_10m_minor_islands'):
-        yield feature(f['geometry'], {'class': 'island'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+        yield feature(f['geometry'], {'class': 'island'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM)))
 
 
 def landcover(read):
     for f in read('ne_10m_glaciated_areas'):
-        yield feature(f['geometry'], {'class': 'ice'}, zoom(get(f['properties'], 'min_zoom')))
+        yield feature(f['geometry'], {'class': 'ice'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'))))
     for f in read('ne_10m_antarctic_ice_shelves_polys'):
         yield feature(f['geometry'], {'class': 'ice_shelf'})
     for f in read('ne_10m_playas'):
-        yield feature(f['geometry'], {'class': 'playa'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+        yield feature(f['geometry'], {'class': 'playa'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM)))
     for f in read('ne_10m_urban_areas'):
-        yield feature(f['geometry'], {'class': 'urban'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+        yield feature(f['geometry'], {'class': 'urban'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM), SEEN_URBAN))
 
 
 def waterway(read):
@@ -178,8 +214,9 @@ def boundary(read):
         p = f['properties']
         if get(p, 'featurecla') not in STATE_LINES:
             continue
+        # (From the zoom before its own, as a name: a style shows the borders of states from the zoom it chooses.)
         mz = number(get(p, 'min_zoom'), MAXZOOM)
-        yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz)}, zoom(mz))
+        yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz)}, zoom(mz - 1))
 
 
 def transportation(read):
@@ -244,11 +281,13 @@ def place(read):
         cla = get(p, 'featurecla')
         if cla not in PLACES:
             continue
-        mz = number(get(p, 'min_zoom'), MAXZOOM)
+        # (A capital of a country and a city of rank 0 to 3 from the zoom before their own, which a style can choose,
+        # as it chooses the zoom of a name; the other cities from their own.)
+        mz, rank, capital = number(get(p, 'min_zoom'), MAXZOOM), int(number(get(p, 'scalerank'), 10)), CAPITALS.get(cla)
         yield feature(f['geometry'], {
-            'class': 'city', 'rank': int(number(get(p, 'scalerank'), 10)), 'capital': CAPITALS.get(cla),
+            'class': 'city', 'rank': rank, 'capital': capital,
             'population': int(number(get(p, 'pop_max'), 0)) or None, 'min_zoom': whole(mz), **names(p),
-        }, zoom(mz))
+        }, zoom(mz - 1 if capital == 2 or rank < 4 else mz))
 
 
 def water_name(read):

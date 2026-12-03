@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import basemap  # noqa: E402
 
 SQUARE = {'type': 'Polygon', 'coordinates': [[[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]]]}
+# (A square of 0.1 degree at the equator: 5 square pixels of a tile of 512 pixels at zoom 4, 21 at 5 and 83 at 6.)
+SMALL = {'type': 'Polygon', 'coordinates': [[[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1], [0, 0]]]}
 LINE = {'type': 'LineString', 'coordinates': [[0, 0], [10, 10]]}
 
 
@@ -29,7 +31,9 @@ def point(x, y, **properties):
 # One small source for each file that a test reads; the others are empty.
 SOURCES = {
     'ne_10m_ocean': [f(SQUARE, featurecla='Ocean', min_zoom=0)],
-    'ne_10m_lakes': [f(SQUARE, featurecla='Reservoir', name='Lake Mead', name_de='Lake Mead', min_zoom=4.7, min_label=6, scalerank=5)],
+    'ne_10m_lakes': [f(SQUARE, featurecla='Reservoir', name='Lake Mead', name_de='Lake Mead', min_zoom=4.7, min_label=6, scalerank=5),
+                     f(SMALL, featurecla='Lake', min_zoom=6), f(SMALL, featurecla='Lake', min_zoom=3)],
+    'ne_10m_urban_areas': [f(SMALL, min_zoom=7), f(SQUARE, min_zoom=7)],
     'ne_10m_roads': [
         f(LINE, type='Major Highway', expressway=1, level='Interstate', sov_a3='USA', name='95', min_zoom=3),
         f(LINE, type='Secondary Highway', expressway=0, level='E', sov_a3=None, name='25', min_zoom=5.7),
@@ -40,12 +44,16 @@ SOURCES = {
     'ne_10m_admin_0_boundary_lines_land': [f(LINE, FEATURECLA='International boundary (verify)', MIN_ZOOM=0),
                                            f(LINE, FEATURECLA='Line of control (please verify)', MIN_ZOOM=3.6)],
     'ne_10m_admin_1_states_provinces_lines': [f(LINE, FEATURECLA='Admin-1 boundary', MIN_ZOOM=2),
-                                              f(LINE, FEATURECLA='Admin-1 statistical boundary', MIN_ZOOM=2)],
+                                              f(LINE, FEATURECLA='Admin-1 statistical boundary', MIN_ZOOM=2),
+                                              f(LINE, FEATURECLA='Admin-1 statistical meta bounds', MIN_ZOOM=4.6),
+                                              f(LINE, FEATURECLA='Admin-1 boundary indicator', MIN_ZOOM=2),
+                                              f(LINE, FEATURECLA='Unrecognized Admin-1 boundary', MIN_ZOOM=7.7)],
     'ne_10m_admin_0_countries': [f(SQUARE, NAME='France', NAME_EN='France', NAME_DE='Frankreich', LABEL_X=2.5, LABEL_Y=46.5,
                                    MIN_LABEL=1.7, LABELRANK=2, ISO_A2='FR', ISO_A2_EH='FR')],
     'ne_10m_populated_places': [
         point(2.35, 48.86, NAME='Paris', NAME_EN='Paris', NAME_JA='パリ', FEATURECLA='Admin-0 capital', SCALERANK=0, MIN_ZOOM=1.7, POP_MAX=11000000),
         point(-110, -80, NAME='McMurdo', FEATURECLA='Scientific station', SCALERANK=8, MIN_ZOOM=6),
+        point(4.9, 52.4, NAME='Haarlem', FEATURECLA='Populated place', SCALERANK=6, MIN_ZOOM=1.7),
     ],
     'ne_10m_geography_regions_polys': [f(SQUARE, FEATURECLA='Continent', NAME='EUROPE', NAME_EN='Europe')],
     'ne_10m_geography_regions_elevation_points': [point(86.9, 28, name='Mount Everest', featurecla='mountain', elevation=8848, scalerank=1, min_zoom=4),
@@ -66,7 +74,20 @@ def props(features):
 class Layers(unittest.TestCase):
     def test_the_sea_and_the_lakes(self):
         out = list(basemap.water(read))
-        self.assertEqual([(x['properties']['class'], x['tippecanoe']['minzoom']) for x in out], [('ocean', 0), ('reservoir', 4)])
+        # (A lake is in the tiles from its zoom in Natural Earth or from the zoom where it is 16 square pixels, if
+        # that is sooner: a large one from zoom 0, the small one from zoom 5, or 3, its own.)
+        self.assertEqual([(x['properties']['class'], x['tippecanoe']['minzoom']) for x in out],
+                         [('ocean', 0), ('reservoir', 0), ('lake', 5), ('lake', 3)])
+
+    def test_built_up_areas_need_64_square_pixels(self):
+        out = [x['tippecanoe']['minzoom'] for x in basemap.landcover(read)]
+        self.assertEqual(out, [6, 0])
+
+    def test_the_area_of_a_polygon(self):
+        # (A degree of latitude at the equator, in Web Mercator, is 111,325 m; a hole takes its area out.)
+        self.assertAlmostEqual(basemap.area(SMALL) / 11132.5 ** 2, 1, places=3)
+        holed = {'type': 'Polygon', 'coordinates': SQUARE['coordinates'] + SMALL['coordinates']}
+        self.assertAlmostEqual(basemap.area(holed), basemap.area(SQUARE) - basemap.area(SMALL), delta=1)
 
     def test_roads_have_a_class_and_a_shield(self):
         out = list(basemap.transportation(read))
@@ -80,15 +101,24 @@ class Layers(unittest.TestCase):
 
     def test_borders(self):
         out = props(basemap.boundary(read))
-        self.assertEqual([(p['admin_level'], p.get('disputed')) for p in out], [(2, 0), (2, 1), (4, None)])
+        self.assertEqual([(p['admin_level'], p.get('disputed')) for p in out], [(2, 0), (2, 1), (4, None), (4, None), (4, None), (4, None)])
+
+    def test_the_borders_of_states_that_are_also_of_regions(self):
+        # (A border of states that is also one of a region of the census, or that crosses water, is a border of states.)
+        out = props(basemap.boundary(read))
+        self.assertEqual([p['min_zoom'] for p in out if p['admin_level'] == 4], [2, 2, 4.6, 2])
+        # (From the zoom before their own, for a style that shows them from there.)
+        self.assertEqual([x['tippecanoe']['minzoom'] for x in basemap.boundary(read)][2:], [1, 1, 3, 1])
 
     def test_places_have_their_names_and_zooms(self):
         out = list(basemap.place(read))
-        europe, france, paris = out
+        europe, france, paris, haarlem = out
         self.assertEqual((europe['properties']['class'], europe['properties']['name'], europe['tippecanoe']), ('continent', 'Europe', {'minzoom': 0, 'maxzoom': 1}))
         self.assertEqual(france['geometry']['coordinates'], [2.5, 46.5])
         self.assertEqual((france['properties']['name:de'], france['properties']['min_label'], france['tippecanoe']['minzoom']), ('Frankreich', 1.7, 0))
         self.assertEqual((paris['properties']['capital'], paris['properties']['rank'], paris['properties']['name:ja']), (2, 0, 'パリ'))
+        # (A capital from the zoom before its own (1.7), as a style shows it; another city from its own.)
+        self.assertEqual((paris['tippecanoe']['minzoom'], paris['properties']['min_zoom'], haarlem['tippecanoe']['minzoom']), (0, 1.7, 1))
 
     def test_named_peaks_with_their_height(self):
         out = list(basemap.peak(read))
@@ -117,12 +147,12 @@ class Archive(unittest.TestCase):
                 # (No credit, which a map would show: Natural Earth is in the public domain.)
                 self.assertNotIn('attribution', reader.metadata())
                 world = gzip.decompress(reader.get(0, 0, 0))
-                # (France from zoom 0, Paris (1.7) from zoom 1; Europe only to zoom 1; the Interstate from zoom 3.)
+                # (France from zoom 0, Haarlem (1.7) from zoom 1; Europe only to zoom 1; the Interstate from zoom 3.)
                 for name in (b'France', b'Europe'):
                     self.assertIn(name, world)
-                self.assertNotIn(b'Paris', world)
+                self.assertNotIn(b'Haarlem', world)
                 self.assertNotIn(b'US:I', world)
-                self.assertIn(b'Paris', gzip.decompress(reader.get(1, 1, 0)))
+                self.assertIn(b'Haarlem', gzip.decompress(reader.get(1, 1, 0)))
                 z4 = gzip.decompress(reader.get(4, 8, 7))
                 self.assertIn(b'US:I', z4)
                 self.assertNotIn(b'Europe', z4)

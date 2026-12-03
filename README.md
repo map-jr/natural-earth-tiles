@@ -107,13 +107,19 @@ A style chooses the zoom of each name with a filter on `min_label`, as
 |---|---|
 | Source | 24 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
 | Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. |
-| Size | About 29 MB; a tile is at most about 100 KB |
+| Size | About 31 MB; a tile is at most about 110 KB |
 
 Each feature is in the tiles from the zoom where Natural Earth shows it (its `min_zoom`, as a whole zoom: 5.7 is in
 zoom 5), and every feature of a zoom is kept: none is dropped to make a tile smaller. The points of a name have that
 zoom from the zoom before their `min_label`, which they keep, so that a style can show a name from the zoom it
-chooses. A railway has no `min_zoom` in Natural Earth: it is in the tiles by its `scalerank`, from zoom 4 (4) to
-zoom 7 (9 and 10).
+chooses. So do the borders of states, the capitals of countries and the cities of rank 0 to 3, by their `min_zoom`.
+A railway has no `min_zoom` in Natural Earth: it is in the tiles by its `scalerank`, from zoom 4 (4) to zoom 7 (9 and
+10).
+
+The zooms of Natural Earth come late for tiles of 512 pixels, so a lake, a glacier, a playa or a small island is also
+in the tiles from the first zoom where it covers 16 square pixels (4 by 4), if that is sooner, and a built-up area from
+the first where it covers 64 (8 by 8). By the zooms of Natural Earth alone there would be no lake at zoom 0, not the
+Caspian Sea, and 1,480 of the 3,284 lakes would come in a zoom after they are 8 by 8 pixels.
 
 tippecanoe 2.49 leaves out most of the features that have a zoom of their own (of the 19 countries of zoom 0 it kept
 one), so `scripts/basemap.py` makes each zoom on its own, from the features of that zoom, and joins the zooms with
@@ -125,7 +131,7 @@ one), so `scripts/basemap.py` makes each zoom on its own, from the features of t
 | `land` | The small islands (`ne_10m_minor_islands`), from zoom 6, which the polygon of the sea covers: a style draws them in the color of the land | `class`: `island` |
 | `landcover` | Glaciers, the ice shelves of Antarctica, playas and built-up areas | `class`: `ice`, `ice_shelf`, `playa` or `urban` |
 | `waterway` | Rivers and canals, of the world and the more detailed ones of Europe and North America, without the lines through the lakes | `class`: `river` or `canal`; `intermittent`: 1; `rank` (the scalerank: 0 to 12, 0 is the largest); `min_label`; the names |
-| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, and the borders of states and provinces (not the statistical ones) | `admin_level`: 2 or 4; `disputed`: 0 or 1 (of a country); `min_zoom` (of a state) |
+| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, and the borders of states and provinces (all but the lines that Natural Earth does not recognize) | `admin_level`: 2 or 4; `disputed`: 0 or 1 (of a country); `min_zoom` (of a state) |
 | `transportation` | Roads (`ne_10m_roads`), ferries and railways | `class`: `motorway` (an expressway), `primary` (a major highway), `secondary`, `minor`, `ferry` or `rail`; `network`, `ref` and `ref_length` (below); `toll`: 1; `min_zoom`; `rank` (of a railway) |
 | `place` | Continents (zooms 0 and 1), countries and states at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); the names |
 | `water_name` | Oceans, seas, gulfs, bays, straits and other waters (`ne_10m_geography_marine_polys`), and lakes, at the point of their name | `class`: `ocean`, `sea`, `gulf`, `bay`, `strait`, `sound`, `channel`, `lagoon`, `fjord`, `inlet` or `lake`; `rank` (the scalerank); `min_label`; the names |
