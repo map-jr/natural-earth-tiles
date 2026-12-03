@@ -124,7 +124,7 @@ class Layers(unittest.TestCase):
         line, mz = lines[0]
         self.assertEqual((sorted(map(tuple, line)), mz), ([(1, 0), (1, 0.5), (1, 1)], 6.5))
         out = list(basemap.boundary(lambda name: [a, b, c] if name == 'ne_10m_admin_2_counties_lakes' else []))
-        self.assertEqual([(x['properties'], x['tippecanoe']['minzoom']) for x in out], [({'admin_level': 6, 'min_zoom': 6.5}, 5)])
+        self.assertEqual([(x['properties'], x['tippecanoe']['minzoom']) for x in out], [({'admin_level': 6, 'min_zoom': 6.5, 'country': 'USA'}, 5)])
 
     def test_the_names_of_counties(self):
         source = {'ne_10m_admin_2_label_points_details': [point(0, 0, NAME='Whatcom', NAME_JA='ワットコム郡', REGION='WA', ADM0_A3='USA',

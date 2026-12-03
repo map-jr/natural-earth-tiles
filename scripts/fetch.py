@@ -46,7 +46,8 @@ def main(name: str, out_dir: str) -> None:
 
     if 'files' in source:
         for file, f in source['files'].items():
-            download(source['url'] + file, out / file, f['size'], f['sha256'])
+            # (A file is named by its path under `url`, and saved by its name.)
+            download(source['url'] + file, out / Path(file).name, f['size'], f['sha256'])
         print(out)
         return
 

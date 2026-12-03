@@ -124,5 +124,228 @@
         "size": 27943663
       }
     }
+  },
+  "usdetail": {
+    "title": "Census Bureau cartographic boundary files (1:500,000) and TIGER/Line roads",
+    "url": "https://www2.census.gov/geo/tiger/",
+    "version": "2024 (urban areas 2020)",
+    "files": {
+      "GENZ2024/shp/cb_2024_us_county_500k.zip": {
+        "sha256": "da4051717caec55c75e3748c3608c2a3dbde8d1ff401bbaf4f952e3c3fb63ef1",
+        "size": 11626066
+      },
+      "GENZ2020/shp/cb_2020_us_ua20_corrected_500k.zip": {
+        "sha256": "261489199f7c6038e009dcb9e7443cb7a8864f727b6f70ea10c5b155aa1da538",
+        "size": 9442001
+      },
+      "TIGER2024/PRISECROADS/tl_2024_01_prisecroads.zip": {
+        "sha256": "be5f5d6abce7e10dcd4a7cc22e0c6ab73e0a705fee9d1c605f2da770bce3457e",
+        "size": 6399767
+      },
+      "TIGER2024/PRISECROADS/tl_2024_02_prisecroads.zip": {
+        "sha256": "8f9dd675acda0fdf579198c6db50bf7390049822c679ac11c70acc58e2326797",
+        "size": 1291920
+      },
+      "TIGER2024/PRISECROADS/tl_2024_04_prisecroads.zip": {
+        "sha256": "8215c89b3ee0f247e13f1f8fceb77360b19710c5af902fa7d94dd11ccf071bc1",
+        "size": 2587197
+      },
+      "TIGER2024/PRISECROADS/tl_2024_05_prisecroads.zip": {
+        "sha256": "a6b6b11681483cce63e60ef59c270340da99d3510f2571418f8e0f4d5d5dc895",
+        "size": 8191199
+      },
+      "TIGER2024/PRISECROADS/tl_2024_06_prisecroads.zip": {
+        "sha256": "9f43eed4a60a58481482012ee0f4a7d926b9610c1da848654d5f51f239d8af1a",
+        "size": 12776243
+      },
+      "TIGER2024/PRISECROADS/tl_2024_08_prisecroads.zip": {
+        "sha256": "441ee6697ef4b2757c561f2726e255f287cf0f2a4ab1bc2fde26c625f951830c",
+        "size": 3893114
+      },
+      "TIGER2024/PRISECROADS/tl_2024_09_prisecroads.zip": {
+        "sha256": "e26b6392eb2597d07567e52f34f86b3933842392087e47ee1a0a31faa85a4745",
+        "size": 3698334
+      },
+      "TIGER2024/PRISECROADS/tl_2024_10_prisecroads.zip": {
+        "sha256": "0c6de316995c3e54a0e3ef4187ba488167c5461ac04a36f8badafd67b353cefe",
+        "size": 1228141
+      },
+      "TIGER2024/PRISECROADS/tl_2024_11_prisecroads.zip": {
+        "sha256": "0daffed73a04d2f5e8c4186dc425ca894a50557a3f9608c5afa7f14562cc1ac7",
+        "size": 82890
+      },
+      "TIGER2024/PRISECROADS/tl_2024_12_prisecroads.zip": {
+        "sha256": "474371acbb79799a5a76be98a9cbe3b5682c1212bd550c6b0a987a0d9d1dac2e",
+        "size": 8652493
+      },
+      "TIGER2024/PRISECROADS/tl_2024_13_prisecroads.zip": {
+        "sha256": "30fe0d0216d40a396ffa8d870c244d5d7a2375c6c1bc12bc4f69a93415e3ff99",
+        "size": 10101847
+      },
+      "TIGER2024/PRISECROADS/tl_2024_15_prisecroads.zip": {
+        "sha256": "35cc28a817af37205bf9e3eff559b4e9be44f7a327e077ea4440529c69eb3d23",
+        "size": 1493141
+      },
+      "TIGER2024/PRISECROADS/tl_2024_16_prisecroads.zip": {
+        "sha256": "817bf545bc56adc13b41da003b15a52ca57ae052f1eb6b719e4567bc4fe285c3",
+        "size": 2094611
+      },
+      "TIGER2024/PRISECROADS/tl_2024_17_prisecroads.zip": {
+        "sha256": "ee68f84d964f9bc8e1b97f30612cecf1ca4d6a4a5ddbbe5bf0d854f0709a4f48",
+        "size": 6988911
+      },
+      "TIGER2024/PRISECROADS/tl_2024_18_prisecroads.zip": {
+        "sha256": "342d339a45d69e572623eb517de3488a74e3d211e52ef71cdda16b9d1ed3198a",
+        "size": 6126399
+      },
+      "TIGER2024/PRISECROADS/tl_2024_19_prisecroads.zip": {
+        "sha256": "4d5bf9b614fab5414b9de5285a279b4cb4a76d80b7db5b161673f957dcd31088",
+        "size": 3222728
+      },
+      "TIGER2024/PRISECROADS/tl_2024_20_prisecroads.zip": {
+        "sha256": "5bc0b3dc3443c8e24025c0209e0eea79fd2c086111a1cb416d9be312aa13ec7d",
+        "size": 3056459
+      },
+      "TIGER2024/PRISECROADS/tl_2024_21_prisecroads.zip": {
+        "sha256": "4d0d21a6ddfcd6bbd0a63a0a91a76f86c78061d7a0f97dd32a3157687f517d0c",
+        "size": 24195076
+      },
+      "TIGER2024/PRISECROADS/tl_2024_22_prisecroads.zip": {
+        "sha256": "8f97d9eec43190b51c0ce737b0919e13615faa5cff7395b291b752d9f16383ae",
+        "size": 8442990
+      },
+      "TIGER2024/PRISECROADS/tl_2024_23_prisecroads.zip": {
+        "sha256": "ce6bb7a64c21e95bb138294867c08976f727e3d6a39c7345a0c3aabf9e6ae795",
+        "size": 5458159
+      },
+      "TIGER2024/PRISECROADS/tl_2024_24_prisecroads.zip": {
+        "sha256": "4d11b55d543648d2c36194ffa5ee1a20aaeb4255e97a50963dfc777fe7291f16",
+        "size": 5240622
+      },
+      "TIGER2024/PRISECROADS/tl_2024_25_prisecroads.zip": {
+        "sha256": "0caa8f644eed5dac17e37eaf87dd5072bc55666dd22efc4a77eca0adee3aae80",
+        "size": 4390829
+      },
+      "TIGER2024/PRISECROADS/tl_2024_26_prisecroads.zip": {
+        "sha256": "e075527eb79eac76846ff43295cd414f10b65a561c6dfb4631bce8ab955763a0",
+        "size": 3298759
+      },
+      "TIGER2024/PRISECROADS/tl_2024_27_prisecroads.zip": {
+        "sha256": "334a2e89e1da2fad6af8b88ee1309f9c537c61f02aa130f7aa5ea41016248518",
+        "size": 4089597
+      },
+      "TIGER2024/PRISECROADS/tl_2024_28_prisecroads.zip": {
+        "sha256": "421905d94b9429037db33c027fd9637a35d631aa2dd90a00ec4a665054e5b702",
+        "size": 5923572
+      },
+      "TIGER2024/PRISECROADS/tl_2024_29_prisecroads.zip": {
+        "sha256": "8730f186f66eaf9283171d6864fc99a81265420b370a4b5201a4b484ee409e40",
+        "size": 6061141
+      },
+      "TIGER2024/PRISECROADS/tl_2024_30_prisecroads.zip": {
+        "sha256": "89f5570abfe4d7f8a02fb754fa8c740163e2dd3f664627b2b6b9e811634e85ed",
+        "size": 2614769
+      },
+      "TIGER2024/PRISECROADS/tl_2024_31_prisecroads.zip": {
+        "sha256": "7b1e03739136e40ee8c2d8a36b7c98485fee6d69d82be64172b9ec711e3919f1",
+        "size": 2509935
+      },
+      "TIGER2024/PRISECROADS/tl_2024_32_prisecroads.zip": {
+        "sha256": "8def0b824a64101b888133e773b7ab3c71f701344eed94a2d162f965b20bf244",
+        "size": 2042382
+      },
+      "TIGER2024/PRISECROADS/tl_2024_33_prisecroads.zip": {
+        "sha256": "cfb9abb7ae357fdf1aa929a8afad1ace27a16107a801fc76d2c65d5020828716",
+        "size": 2526333
+      },
+      "TIGER2024/PRISECROADS/tl_2024_34_prisecroads.zip": {
+        "sha256": "4f7b9b213302de33f5a1569e26a0b9eacd8e3573b064587a58c9a9dc7a1626e6",
+        "size": 2273838
+      },
+      "TIGER2024/PRISECROADS/tl_2024_35_prisecroads.zip": {
+        "sha256": "ab839e4c914c93221e684c4a4a7a288635f32dcc5264a15b4e7538812cbf3477",
+        "size": 3955739
+      },
+      "TIGER2024/PRISECROADS/tl_2024_36_prisecroads.zip": {
+        "sha256": "266716cc1b845124fca72da63bce1fca7282d7b8db373d8b3b70cc2497de140d",
+        "size": 8172535
+      },
+      "TIGER2024/PRISECROADS/tl_2024_37_prisecroads.zip": {
+        "sha256": "3b3572f61354c4615388b47de4b8d2676b247e8c59577944f5371b37fd25b05a",
+        "size": 10341786
+      },
+      "TIGER2024/PRISECROADS/tl_2024_38_prisecroads.zip": {
+        "sha256": "73a851bebd7f2f9c0ec423a6c13bbd05475a5bcb707d5cce17b3377b8771779f",
+        "size": 1859261
+      },
+      "TIGER2024/PRISECROADS/tl_2024_39_prisecroads.zip": {
+        "sha256": "86fc4c44f86da4e8b49abcd377866b998826e072d3a7ce4dbd276fccc0b78e5d",
+        "size": 10470427
+      },
+      "TIGER2024/PRISECROADS/tl_2024_40_prisecroads.zip": {
+        "sha256": "3428d92b7d5d0409658f0b7c3674f2511fe417f30086bd5d65d18975edb5ed69",
+        "size": 4591411
+      },
+      "TIGER2024/PRISECROADS/tl_2024_41_prisecroads.zip": {
+        "sha256": "252d50f89299edcf0495755b42c76487aab0fc3e09cf11826dd36d010ae49add",
+        "size": 5911390
+      },
+      "TIGER2024/PRISECROADS/tl_2024_42_prisecroads.zip": {
+        "sha256": "50dbcbc9fa3853e8fe0be8d69ec9aedba2c926d119ed45ecc04dee998e85b5fa",
+        "size": 15816174
+      },
+      "TIGER2024/PRISECROADS/tl_2024_44_prisecroads.zip": {
+        "sha256": "23f23c3e18580047ee92ab7e85ed957689c6af4a6780be7667749caae2ed3e4d",
+        "size": 835959
+      },
+      "TIGER2024/PRISECROADS/tl_2024_45_prisecroads.zip": {
+        "sha256": "b4a80e9252fb327a7980d54883db75d45d3f24e5d45dc82dc45bcc6237fb6928",
+        "size": 6980818
+      },
+      "TIGER2024/PRISECROADS/tl_2024_46_prisecroads.zip": {
+        "sha256": "92e48266d46c2c3cd95dd58879e80e9429a6f7b396e7a3cfe65306207a403227",
+        "size": 3193382
+      },
+      "TIGER2024/PRISECROADS/tl_2024_47_prisecroads.zip": {
+        "sha256": "6bb4dd65657f1b2b2582d578c1a295c1f185162498518f7910fa307425cdfd06",
+        "size": 14112591
+      },
+      "TIGER2024/PRISECROADS/tl_2024_48_prisecroads.zip": {
+        "sha256": "4ca11d057b55b29409110f22e2f8bee9c134bfd6fb9b70c557116ba09895c285",
+        "size": 12116733
+      },
+      "TIGER2024/PRISECROADS/tl_2024_49_prisecroads.zip": {
+        "sha256": "fc4bcb582b0de4d2d20b27e467c58720c06d80edb3ce27f2165131b13049b42a",
+        "size": 2676272
+      },
+      "TIGER2024/PRISECROADS/tl_2024_50_prisecroads.zip": {
+        "sha256": "7160521d95caa091950a1e6f3a53ebec85856b0676928f52b982192d73d852c8",
+        "size": 1889654
+      },
+      "TIGER2024/PRISECROADS/tl_2024_51_prisecroads.zip": {
+        "sha256": "046e9112579ec5c8344f17ebf0dd449fb317a91c68696238ee92843c3d1489c7",
+        "size": 10534588
+      },
+      "TIGER2024/PRISECROADS/tl_2024_53_prisecroads.zip": {
+        "sha256": "5b52abded3cfd786e42b9a3484212bd58936812d56d5883e1b5c497dc6bbe432",
+        "size": 3919574
+      },
+      "TIGER2024/PRISECROADS/tl_2024_54_prisecroads.zip": {
+        "sha256": "c28005357dba7061d372c9aaff9881fee633978a29b15ed47a89777ef9825992",
+        "size": 6270656
+      },
+      "TIGER2024/PRISECROADS/tl_2024_55_prisecroads.zip": {
+        "sha256": "21ca3c63ba8219a3e3a2f50e865e04198e53ce2b0fff953d0d05413d8fff6d0e",
+        "size": 5130781
+      },
+      "TIGER2024/PRISECROADS/tl_2024_56_prisecroads.zip": {
+        "sha256": "0adbfd65febb92ebdf2deb40357b1489d861ea6a508fb3080b500d67eee0bf2a",
+        "size": 2607782
+      },
+      "TIGER2024/PRISECROADS/tl_2024_72_prisecroads.zip": {
+        "sha256": "e801561a360b4aa7b68c414ea2558be9045b859593ad8bd0a834343156d97567",
+        "size": 2339290
+      }
+    }
   }
 }

@@ -28,6 +28,10 @@ import sys
 import tempfile
 from pathlib import Path
 
+import shapely
+import shapely.geometry
+import shapely.prepared
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from regions import LANGUAGES, cased, label_point, tippecanoe_version  # noqa: E402
 
@@ -135,6 +139,25 @@ def seen(geometry, z: int, pixels: float = SEEN) -> int:
     return z
 
 
+# The countries that us-detail.pmtiles has in more detail (by the ADM0_A3 of Natural Earth): a border of states or
+# counties, a road and a built-up area in them have `country` "USA", so that a style can take them from that archive
+# from the zoom where it has them.
+DETAILED = {'USA', 'PRI'}
+_detailed = {}
+
+
+def detailed(read, geometry) -> bool:
+    """Whether a road or a built-up area is in the United States (or Puerto Rico): a point of it is in their polygons."""
+    if id(read) not in _detailed:
+        polygons = [shapely.geometry.shape(f['geometry']) for f in read('ne_10m_admin_0_countries') if get(f['properties'], 'adm0_a3') in DETAILED]
+        _detailed[id(read)] = shapely.prepared.prep(shapely.union_all(polygons)) if polygons else None
+    area = _detailed[id(read)]
+    if area is None:
+        return False
+    g = shapely.geometry.shape(geometry)
+    return area.contains(g.interpolate(0.5, normalized=True) if 'Line' in g.geom_type else g.point_on_surface())
+
+
 def names(p: dict) -> dict:
     """`name`, `name_en` and `name:<language>`, from a feature of Natural Earth."""
     out = {}
@@ -184,7 +207,7 @@ def landcover(read):
     for f in read('ne_10m_playas'):
         yield feature(f['geometry'], {'class': 'playa'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM)))
     for f in read('ne_10m_urban_areas'):
-        yield feature(f['geometry'], {'class': 'urban'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM), SEEN_URBAN))
+        yield feature(f['geometry'], {'class': 'urban', 'country': 'USA' if detailed(read, f['geometry']) else None}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM), SEEN_URBAN))
 
 
 def waterway(read):
@@ -216,9 +239,10 @@ def boundary(read):
             continue
         # (From the zoom before its own, as a name: a style shows the borders of states from the zoom it chooses.)
         mz = number(get(p, 'min_zoom'), MAXZOOM)
-        yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz)}, zoom(mz - 1))
+        country = get(p, 'adm0_a3')
+        yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz), 'country': 'USA' if country in DETAILED else country}, zoom(mz - 1))
     for coordinates, mz in county_lines(read('ne_10m_admin_2_counties_lakes')):
-        yield feature({'type': 'LineString', 'coordinates': coordinates}, {'admin_level': 6, 'min_zoom': whole(mz)}, zoom(mz - 1))
+        yield feature({'type': 'LineString', 'coordinates': coordinates}, {'admin_level': 6, 'min_zoom': whole(mz), 'country': 'USA'}, zoom(mz - 1))
 
 
 def county_lines(counties):
@@ -289,6 +313,7 @@ def transportation(read):
         yield feature(f['geometry'], {
             'class': cls, 'network': network, 'ref': ref, 'ref_length': len(ref) if ref else None,
             'toll': 1 if get(p, 'toll') == 1 else None, 'min_zoom': whole(mz),
+            'country': 'USA' if detailed(read, f['geometry']) else None,
         }, zoom(mz))
     for f in read('ne_10m_railroads'):
         p = f['properties']
@@ -422,7 +447,8 @@ def reader(folder: Path):
     return read
 
 
-def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None:
+def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM, minzoom: int = 0,
+         name: str = 'Natural Earth base map', description: str = 'A base map from the vector data of Natural Earth at 1:10m. Public domain.') -> None:
     """
     Write the features of each layer (`{layer: [feature]}`) as tiles of zooms 0 to `maxzoom`, each feature from its
     zoom (`tippecanoe.minzoom`) to its last (`tippecanoe.maxzoom`, or the last of all).
@@ -434,7 +460,7 @@ def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None
     domain, and a map that shows the tiles needs no credit.
     """
     parts = []
-    for z in range(maxzoom + 1):
+    for z in range(minzoom, maxzoom + 1):
         args = []
         for layer, features in layers.items():
             path = tmp / f'{layer}-{z}.geojsonl'
@@ -452,8 +478,8 @@ def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None
                         '--no-tile-size-limit', '--no-tiny-polygon-reduction', '--detect-shared-borders', *args], check=True)
         parts.append(str(part))
     # (tile-join warns that the parts have other zooms, which is the point of it.)
-    subprocess.run(['tile-join', '-o', str(archive), '--force', '--quiet', '--no-tile-size-limit', '-n', 'Natural Earth base map',
-                    '-N', 'A base map from the vector data of Natural Earth at 1:10m. Public domain.', *parts],
+    subprocess.run(['tile-join', '-o', str(archive), '--force', '--quiet', '--no-tile-size-limit', '-n', name,
+                    '-N', description, *parts],
                    check=True, stderr=subprocess.DEVNULL)
 
 

@@ -19,6 +19,12 @@ And a base map from the vector data of Natural Earth, for a map that needs no cr
   peaks, and the names of continents, countries, states, counties (of the United States), cities, seas and lakes, as
   vector tiles of zooms 0 to 7. See [The base map](#the-base-map).
 
+And the United States in more detail, from the Census Bureau, also in the public domain:
+
+- **`us-detail.pmtiles`**: the borders of states and counties, the urban areas and the primary and secondary roads,
+  in the layers of the base map, as vector tiles of zooms 7 to 10, for a map to draw from zoom 7 in place of those of
+  the base map. See [The United States in detail](#the-united-states-in-detail).
+
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
 transparent pixels at 180 degrees, at zooms 0, 1, 3 and 5, and a transparent last row at about 85° S at zooms 4 and 6.
 These tiles are made from the source again, and a check (`scripts/check.py`) stops a release that has such pixels.
@@ -36,6 +42,8 @@ The files of the latest release:
 | [`ne-regions.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-regions.build.json) | The settings of the build of the regions and the versions of the tools |
 | [`ne-basemap.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-basemap.pmtiles) | The base map as vector tiles |
 | [`ne-basemap.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-basemap.build.json) | The settings of the build of the base map, the number of features of each layer and the versions of the tools |
+| [`us-detail.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/us-detail.pmtiles) | The United States in detail as vector tiles |
+| [`us-detail.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/us-detail.build.json) | The settings of its build, the number of features of each layer and the versions of the tools |
 | [`SHA256SUMS`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/SHA256SUMS) | The SHA-256 of each file |
 
 A release is a file to download, not a tile server: host the files where a map can read them (a bucket, a static web
@@ -129,10 +137,10 @@ one), so `scripts/basemap.py` makes each zoom on its own, from the features of t
 |---|---|---|
 | `water` | The sea (`ne_10m_ocean`) and the lakes (`ne_10m_lakes`, and the more detailed lakes of Europe and North America) | `class`: `ocean`, `lake`, `reservoir` or `salt` (an alkaline lake) |
 | `land` | The small islands (`ne_10m_minor_islands`), from zoom 6, which the polygon of the sea covers: a style draws them in the color of the land | `class`: `island` |
-| `landcover` | Glaciers, the ice shelves of Antarctica, playas and built-up areas | `class`: `ice`, `ice_shelf`, `playa` or `urban` |
+| `landcover` | Glaciers, the ice shelves of Antarctica, playas and built-up areas | `class`: `ice`, `ice_shelf`, `playa` or `urban`; `country`: `USA` (of a built-up area in the United States or Puerto Rico) |
 | `waterway` | Rivers and canals, of the world and the more detailed ones of Europe and North America, without the lines through the lakes | `class`: `river` or `canal`; `intermittent`: 1; `rank` (the scalerank: 0 to 12, 0 is the largest); `min_label`; the names |
-| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, the borders of states and provinces (all but the lines that Natural Earth does not recognize), and the borders of the counties of the United States (below) | `admin_level`: 2, 4 or 6 (a county); `disputed`: 0 or 1 (of a country); `min_zoom` (of a state or a county) |
-| `transportation` | Roads (`ne_10m_roads`), ferries and railways | `class`: `motorway` (an expressway), `primary` (a major highway), `secondary`, `minor`, `ferry` or `rail`; `network`, `ref` and `ref_length` (below); `toll`: 1; `min_zoom`; `rank` (of a railway) |
+| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, the borders of states and provinces (all but the lines that Natural Earth does not recognize), and the borders of the counties of the United States (below) | `admin_level`: 2, 4 or 6 (a county); `disputed`: 0 or 1 (of a country); `min_zoom` (of a state or a county); `country` (of a state, by the ADM0_A3 of Natural Earth: `USA` for the United States and Puerto Rico; of a county, `USA`) |
+| `transportation` | Roads (`ne_10m_roads`), ferries and railways | `class`: `motorway` (an expressway), `primary` (a major highway), `secondary`, `minor`, `ferry` or `rail`; `network`, `ref` and `ref_length` (below); `toll`: 1; `min_zoom`; `rank` (of a railway); `country`: `USA` (of a road in the United States or Puerto Rico) |
 | `place` | Continents (zooms 0 and 1), countries, states and the counties of the United States at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state`, `county` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); `state` (of a county: `WA`) and `country`; the names |
 | `water_name` | Oceans, seas, gulfs, bays, straits and other waters (`ne_10m_geography_marine_polys`), and lakes, at the point of their name | `class`: `ocean`, `sea`, `gulf`, `bay`, `strait`, `sound`, `channel`, `lagoon`, `fjord`, `inlet` or `lake`; `rank` (the scalerank); `min_label`; the names |
 | `airport` | Airports (`ne_10m_airports`) | `class`: `major`, `minor`, `military` or `spaceport`; `iata`; `rank` (the scalerank); the names |
@@ -153,6 +161,34 @@ The number of a road is its `ref`. `network` names the network of the shield of 
 [OSM Americana](https://github.com/osm-americana/openstreetmap-americana): `US:I` (an Interstate), `US:US` (a US
 Highway), `MX:MX` (a federal highway of Mexico) and `e-road` (a European route, whose `ref` is `E25`). Natural Earth
 does not say which state a state route is in, so such a road has a `ref` and no `network`.
+
+## The United States in detail
+
+| | |
+|---|---|
+| Source | The [cartographic boundary files](https://www.census.gov/geographies/mapping-files/time-series/geo/cartographic-boundary.html) of the Census Bureau at 1:500,000 (the counties of 2024 and the urban areas of 2020) and the primary and secondary roads of [TIGER/Line](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html) 2024, of each state, Washington, D.C. and Puerto Rico: 54 files from `https://www2.census.gov/geo/tiger/`, each checked by its SHA-256 in `sources.json` (`usdetail`) |
+| Tiles | Mapbox Vector Tiles, zooms 7 to 10, in the layers `boundary`, `landcover` and `transportation` of the base map, with the same properties. Zoom 10 has the shapes as they are, not simplified, on a grid of 8192 (5 m). |
+| Size | About 55 MB; a tile is at most about 65 KB |
+
+Natural Earth at 1:10m has a point every 3 to 4.5 km on a border or a road; around Philadelphia the borders of the
+Census have one every 340 to 360 m, and the roads of TIGER one every 33 to 55 m. A map draws the base map to zoom 7,
+and then these tiles in its place for the United States: each of these features has `country` `USA`, as have the
+borders, roads and built-up areas of the United States in the base map, so a style shows those of the base map
+below zoom 7 or outside the United States (`["any", ["<", ["zoom"], 7], ["!=", ["get", "country"], "USA"]]`), and
+draws these with the same layers from zoom 7.
+
+| Layer | Features | Properties |
+|---|---|---|
+| `boundary` | The borders of states and of counties: an edge of two counties of the Census of two states is a border of states, of one state a border of counties (an edge of one county is the coast or a border of the country, which the base map has) | `admin_level`: 4 or 6; `min_zoom`: 2 (a state) or 6.5 (a county), as in the base map; `country`: `USA` |
+| `landcover` | The urban areas of the Census of 2020 | `class`: `urban`; `country`: `USA` |
+| `transportation` | The primary and secondary roads of TIGER: a road of limited access (S1100) is a `motorway`; then a US route or an Interstate business route `primary`, a state route `secondary`, the others (named roads, county roads) `minor` | `class`; `network` and `ref`, as in the base map, and `US:<state>` for a state route (`US:PA`, `309`); `ref_length`; `min_zoom`: 5 (motorway), 7 (primary), 8 (secondary) or 9 (minor); `country`: `USA` |
+
+TIGER has a road of two routes once for each (I-76 and US 1 on one road): it is kept once, with the first route (an
+Interstate, then a US route, then a state route). The parts of a road of one route are joined into lines.
+
+The sea is that of the base map. The land of the cartographic boundary files is cut at the open coast but not around
+bays, lagoons and estuaries (Lake Pontchartrain is land in it), so it cannot stand for the coast; the water of
+TIGER (`AREAWATER`, by county) could, but it is about 1 GB.
 
 ## Use
 
@@ -214,6 +250,12 @@ For the base map, with tippecanoe and tile-join (about 2 minutes on 4 cores):
 python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
 ```
 
+For the United States in detail (about 300 MB to download, 4 minutes and 4 GB of memory):
+
+```bash
+python scripts/usdetail.py --source "$(python scripts/fetch.py usdetail work/src/usdetail)" --out work/out
+```
+
 `fetch.py` downloads the zip of Natural Earth, stops when its SHA-256 is not the one in `sources.json`, and unzips the
 GeoTIFF (for the regions, it downloads the GeoJSON; for the base map, each GeoJSON file into the folder). `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
 on 4 cores, most of it in encoding the tiles. `check.py` checks every tile: each is there, is 512 x 512 pixels and
@@ -258,5 +300,6 @@ source** runs once a month: it downloads the sources and fails when the SHA-256 
 ## License
 
 The code is under the MIT license ([LICENSE](LICENSE)). Natural Earth is in the public domain, and so are the tiles.
+The files of the Census Bureau are works of the United States government, in the public domain too.
 A map needs no credit for them, so the PMTiles archives have no `attribution` in their metadata, and a map that reads
 them shows none.
