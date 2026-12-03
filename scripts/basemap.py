@@ -28,6 +28,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pyogrio.raw
 import shapely
 import shapely.geometry
 import shapely.prepared
@@ -48,8 +49,23 @@ ROADS = {'Major Highway': 'primary', 'Beltway': 'primary', 'Bypass': 'primary', 
 RAIL_ZOOM = {4: 4, 5: 5, 6: 5, 7: 6, 8: 6, 9: 7, 10: 7}
 # The kinds of sea, by the featurecla of Natural Earth; the others are a `sea`.
 SEAS = {'ocean', 'sea', 'gulf', 'bay', 'strait', 'sound', 'channel', 'lagoon', 'fjord', 'inlet'}
-# The kinds of border of a country, by the featurecla of Natural Earth: those that are not settled are `disputed`.
-SETTLED = {'International boundary (verify)', 'Overlay limit', 'Lease limit'}
+# The borders of countries are those of the Large Scale International Boundaries (LSIB) of the Department of State of
+# the United States, at about 1:250,000 and in the public domain, where Natural Earth's are at 1:10m. A line of rank 1 (an
+# international boundary) is settled, of rank 2 (another line of separation: a line of control, a claim) `disputed`;
+# those of rank 3 (a special line: a demilitarized zone, a naval base) are not borders, and are left out.
+LSIB = 'LSIB.zip'
+LSIB_LAYER = 'DoS_LSIB_v11_4_24Feb2025.zip/data/DoS_LSIB_v11_4_24Feb2025.shp'
+LSIB_RANKS = {'1': 0, '2': 1}
+# The lines of the LSIB are simplified by LSIB_TOLERANCE degrees (about 20 m), a pixel at zoom 13: in the Alps a line
+# has a bend every few metres, which a map draws as a smudge.
+LSIB_TOLERANCE = 0.0002
+# The LSIB follows the policy of the United States: it has no line where the United States sees none (around Western
+# Sahara, Crimea, Abkhazia, South Ossetia, Northern Cyprus, Somaliland). There a line of Natural Earth, which shows
+# who holds what, is kept as `disputed`: the parts of its borders that are farther than NEAR (in degrees, about 15 km:
+# the two lines of a border are up to about 9 km apart, between Libya and Chad) from a line of the LSIB, and are at
+# least SHORTEST long (about 5 km). Not the limits of a lease or of a demilitarized zone, which are not borders.
+NEAR, SHORTEST = 0.15, 0.05
+NOT_BORDERS = {'Lease limit', 'Overlay limit'}
 # The borders of states and provinces, by the featurecla of Natural Earth. Each part of a border has one class: a
 # `statistical boundary` is a border of states that is also one of a group of them (a division of the census of the
 # United States, a federal district of Russia), a `statistical meta bounds` one of a larger group (a region of the
@@ -144,6 +160,32 @@ def seen(geometry, z: int, pixels: float = SEEN) -> int:
 # from the zoom where it has them.
 DETAILED = {'USA', 'PRI'}
 _detailed = {}
+# The sea, the lakes and the small islands of Natural Earth within REGION degrees (about 20 km) of the United States
+# have `country` "USA" too: us-detail.pmtiles has the water of the region in detail, a little beyond it (`region`).
+REGION = 0.2
+_region = {}
+
+
+def region(read, pad: float = 0):
+    """The area around the United States and Puerto Rico (in Natural Earth) that us-detail.pmtiles has the water of:
+    within REGION degrees of them, and `pad` more."""
+    key = (id(read), pad)
+    if key not in _region:
+        polygons = [shapely.geometry.shape(f['geometry']) for f in read('ne_10m_admin_0_countries') if get(f['properties'], 'adm0_a3') in DETAILED]
+        area = shapely.buffer(shapely.simplify(shapely.union_all(polygons), 0.01), REGION + pad, quad_segs=4)
+        _region[key] = shapely.intersection(area, shapely.box(-180, -90, 180, 90))
+    return _region[key]
+
+
+def split(read, geometry):
+    """A polygon as its part out of the region of us-detail.pmtiles, and its part in it, as GeoJSON (or None)."""
+    g, r = shapely.geometry.shape(geometry), region(read)
+    if r.is_empty or not shapely.intersects(g, r):
+        return geometry, None
+    if shapely.within(g, r):
+        return None, geometry
+    out, within = shapely.difference(g, r), shapely.intersection(g, r)
+    return tuple(shapely.geometry.mapping(x) if not x.is_empty else None for x in (out, within))
 
 
 def detailed(read, geometry) -> bool:
@@ -184,19 +226,29 @@ def feature(geometry, properties, minzoom=0, maxzoom=None) -> dict:
 
 
 def water(read):
+    """The sea and the lakes. The part of one in the region of us-detail.pmtiles (`region`) is a feature of its own,
+    with `country` "USA"."""
     for f in read('ne_10m_ocean'):
-        yield feature(f['geometry'], {'class': 'ocean'})
+        for g, country in zip(split(read, f['geometry']), (None, 'USA')):
+            if g:
+                yield feature(g, {'class': 'ocean', 'country': country})
     for source in ('ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'):
         for f in read(source):
             p = f['properties']
-            yield feature(f['geometry'], {'class': LAKES.get(get(p, 'featurecla'), 'lake')},
-                          seen(f['geometry'], zoom(get(p, 'min_zoom'), MAXZOOM)))
+            mz = seen(f['geometry'], zoom(get(p, 'min_zoom'), MAXZOOM))
+            for g, country in zip(split(read, f['geometry']), (None, 'USA')):
+                if g:
+                    yield feature(g, {'class': LAKES.get(get(p, 'featurecla'), 'lake'), 'country': country}, mz)
 
 
 def land(read):
-    """The small islands, which the polygon of the ocean covers: a style draws them in the color of the land."""
+    """The small islands, which the polygon of the ocean covers: a style draws them in the color of the land. One in
+    the region of us-detail.pmtiles has `country` "USA": that archive has it in the shape of its water."""
+    r = region(read)
     for f in read('ne_10m_minor_islands'):
-        yield feature(f['geometry'], {'class': 'island'}, seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM)))
+        g = shapely.geometry.shape(f['geometry'])
+        yield feature(f['geometry'], {'class': 'island', 'country': 'USA' if shapely.contains(r, g.point_on_surface()) else None},
+                      seen(f['geometry'], zoom(get(f['properties'], 'min_zoom'), MAXZOOM)))
 
 
 def landcover(read):
@@ -225,14 +277,7 @@ def waterway(read):
 
 
 def boundary(read):
-    for f in read('ne_10m_admin_0_boundary_lines_land'):
-        p = f['properties']
-        yield feature(f['geometry'], {'admin_level': 2, 'disputed': 0 if get(p, 'featurecla') in SETTLED else 1},
-                      zoom(get(p, 'min_zoom')))
-    # (The lines of the areas that are claimed by more than one country, and of the countries that broke away.)
-    for f in read('ne_10m_admin_0_boundary_lines_disputed_areas'):
-        p = f['properties']
-        yield feature(f['geometry'], {'admin_level': 2, 'disputed': 1}, zoom(get(p, 'min_zoom')))
+    yield from countries(read)
     for f in read('ne_10m_admin_1_states_provinces_lines'):
         p = f['properties']
         if get(p, 'featurecla') not in STATE_LINES:
@@ -243,6 +288,34 @@ def boundary(read):
         yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz), 'country': 'USA' if country in DETAILED else country}, zoom(mz - 1))
     for coordinates, mz in county_lines(read('ne_10m_admin_2_counties_lakes')):
         yield feature({'type': 'LineString', 'coordinates': coordinates}, {'admin_level': 6, 'min_zoom': whole(mz), 'country': 'USA'}, zoom(mz - 1))
+
+
+def countries(read):
+    """The borders of countries: the lines of the LSIB (`lsib`), and the parts of the lines of Natural Earth that are
+    far from them, as `disputed` (see LSIB and NEAR)."""
+    lines = []
+    for f in read('lsib'):
+        disputed = LSIB_RANKS.get(str(get(f['properties'], 'rank')))
+        if disputed is not None:
+            line = shapely.simplify(shapely.geometry.shape(f['geometry']), LSIB_TOLERANCE)
+            lines.append(line)
+            yield feature(shapely.geometry.mapping(line), {'admin_level': 2, 'disputed': disputed})
+    near = shapely.buffer(shapely.simplify(shapely.union_all(lines), NEAR / 20), NEAR, quad_segs=4) if lines else shapely.Polygon()
+    shapely.prepare(near)
+    # (The lines of the areas that are claimed by more than one country, and of the countries that broke away, are in
+    # a file of their own, which repeats some of the others.)
+    seen_lines = set()
+    for source in ('ne_10m_admin_0_boundary_lines_land', 'ne_10m_admin_0_boundary_lines_disputed_areas'):
+        for f in read(source):
+            g = shapely.geometry.shape(f['geometry'])
+            if get(f['properties'], 'featurecla') in NOT_BORDERS or shapely.within(g, near):
+                continue
+            rest = shapely.line_merge(shapely.difference(g, near)) if not near.is_empty else g
+            for part in shapely.get_parts(rest):
+                key = shapely.normalize(part).wkb
+                if part.length >= SHORTEST and key not in seen_lines:
+                    seen_lines.add(key)
+                    yield feature(shapely.geometry.mapping(part), {'admin_level': 2, 'disputed': 1}, zoom(get(f['properties'], 'min_zoom')))
 
 
 def county_lines(counties):
@@ -438,16 +511,22 @@ LAYERS = {'water': water, 'land': land, 'landcover': landcover, 'waterway': wate
 
 
 def reader(folder: Path):
+    """The features of a file of the source (`ne_10m_ocean`), or of the LSIB (`lsib`), as GeoJSON."""
     cache = {}
 
     def read(name):
         if name not in cache:
-            cache[name] = [f for f in json.loads((folder / f'{name}.geojson').read_text())['features'] if f.get('geometry')]
+            if name == 'lsib':
+                meta, _, geometry, fields = pyogrio.raw.read(f'/vsizip//vsizip/{folder / LSIB}/{LSIB_LAYER}', columns=['RANK'])
+                cache[name] = [{'type': 'Feature', 'geometry': shapely.geometry.mapping(g), 'properties': {'RANK': r}}
+                               for g, r in zip(shapely.from_wkb(geometry), fields[0])]
+            else:
+                cache[name] = [f for f in json.loads((folder / f'{name}.geojson').read_text())['features'] if f.get('geometry')]
         return cache[name]
     return read
 
 
-def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM, minzoom: int = 0,
+def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM, minzoom: int = 0, simplify: bool = False,
          name: str = 'Natural Earth base map', description: str = 'A base map from the vector data of Natural Earth at 1:10m. Public domain.') -> None:
     """
     Write the features of each layer (`{layer: [feature]}`) as tiles of zooms 0 to `maxzoom`, each feature from its
@@ -473,7 +552,9 @@ def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM, minzoom
         part = tmp / f'z{z}.pmtiles'
         # (The last zoom, which a map draws larger above it, has the shapes of Natural Earth as they are: not
         # simplified, on a grid of 8192 (38 m at zoom 7, where 4096 is 76 m), the grid of MapLibre GL JS.)
-        last = ['-d13', '--no-line-simplification'] if z == maxzoom else []
+        # (`simplify`: the shapes of the last zoom are simplified too, by about a point of the grid, for sources more
+        # detailed than that.)
+        last = ['-d13', *([] if simplify else ['--no-line-simplification'])] if z == maxzoom else []
         subprocess.run(['tippecanoe', '-o', str(part), '--force', '--quiet', f'-Z{z}', f'-z{z}', *last, '-r1', '--no-feature-limit',
                         '--no-tile-size-limit', '--no-tiny-polygon-reduction', '--detect-shared-borders', *args], check=True)
         parts.append(str(part))

@@ -18,6 +18,9 @@ SQUARE = {'type': 'Polygon', 'coordinates': [[[0, 0], [10, 0], [10, 10], [0, 10]
 # (A square of 0.1 degree at the equator: 5 square pixels of a tile of 512 pixels at zoom 4, 21 at 5 and 83 at 6.)
 SMALL = {'type': 'Polygon', 'coordinates': [[[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1], [0, 0]]]}
 LINE = {'type': 'LineString', 'coordinates': [[0, 0], [10, 10]]}
+NEAR_LINE = {'type': 'LineString', 'coordinates': [[0, 0.1], [10, 10.1]]}
+FAR = {'type': 'LineString', 'coordinates': [[20, 0], [30, 0]]}
+AWAY = {'type': 'LineString', 'coordinates': [[0, 20], [0, 30]]}
 
 
 def f(geometry, **properties):
@@ -41,8 +44,13 @@ SOURCES = {
         f(LINE, type='Ferry Route', expressway=1, level='Ferry', name=None, min_zoom=6),
     ],
     'ne_10m_railroads': [f(LINE, featurecla='Railroad', scalerank=7), f(LINE, featurecla='Railroad ferry', scalerank=4)],
-    'ne_10m_admin_0_boundary_lines_land': [f(LINE, FEATURECLA='International boundary (verify)', MIN_ZOOM=0),
-                                           f(LINE, FEATURECLA='Line of control (please verify)', MIN_ZOOM=3.6)],
+    # (The borders of the LSIB: an international boundary, a line of control, and a special line, left out.)
+    'lsib': [f(LINE, RANK='1'), f(FAR, RANK='2'), f(FAR, RANK='3')],
+    # (Of Natural Earth: one along a line of the LSIB, left out; one away from them, kept as disputed; the limit of a
+    # lease, left out.)
+    'ne_10m_admin_0_boundary_lines_land': [f(NEAR_LINE, FEATURECLA='International boundary (verify)', MIN_ZOOM=0),
+                                           f(AWAY, FEATURECLA='International boundary (verify)', MIN_ZOOM=3.6),
+                                           f(AWAY, FEATURECLA='Lease limit', MIN_ZOOM=0)],
     'ne_10m_admin_1_states_provinces_lines': [f(LINE, FEATURECLA='Admin-1 boundary', MIN_ZOOM=2),
                                               f(LINE, FEATURECLA='Admin-1 statistical boundary', MIN_ZOOM=2),
                                               f(LINE, FEATURECLA='Admin-1 statistical meta bounds', MIN_ZOOM=4.6),
@@ -100,15 +108,33 @@ class Layers(unittest.TestCase):
         self.assertEqual([x['tippecanoe']['minzoom'] for x in out], [3, 5, 7, 6, 6])
 
     def test_borders(self):
-        out = props(basemap.boundary(read))
-        self.assertEqual([(p['admin_level'], p.get('disputed')) for p in out], [(2, 0), (2, 1), (4, None), (4, None), (4, None), (4, None)])
+        out = list(basemap.boundary(read))
+        self.assertEqual([(p['admin_level'], p.get('disputed')) for p in props(out)], [(2, 0), (2, 1), (2, 1), (4, None), (4, None), (4, None), (4, None)])
+        self.assertEqual([json.loads(json.dumps(x['geometry'])) for x in out[:3]], [LINE, FAR, AWAY])
+        self.assertEqual(out[2]['tippecanoe']['minzoom'], 3)
+
+    def test_the_water_around_the_united_states(self):
+        # (The United States is the square of 1 degree at 4, 4 in the sea: the sea within REGION of it is a
+        # feature of its own, as is a lake there, and an island there has its `country`.)
+        us = {'type': 'Polygon', 'coordinates': [[[4, 4], [5, 4], [5, 5], [4, 5], [4, 4]]]}
+        lake = {'type': 'Polygon', 'coordinates': [[[5.1, 4], [6, 4], [6, 5], [5.1, 5], [5.1, 4]]]}
+        sources = {**SOURCES, 'ne_10m_admin_0_countries': [f(us, ADM0_A3='USA')], 'ne_10m_lakes': [f(lake, featurecla='Lake', min_zoom=0)],
+                   'ne_10m_minor_islands': [f(SMALL, min_zoom=0), f({'type': 'Polygon', 'coordinates': [[[5.05, 4.5], [5.06, 4.5], [5.06, 4.51], [5.05, 4.5]]]}, min_zoom=0)]}
+        read = lambda name: sources.get(name, [])  # noqa: E731
+        out = list(basemap.water(read))
+        self.assertEqual([(x['properties']['class'], x['properties'].get('country')) for x in out],
+                         [('ocean', None), ('ocean', 'USA'), ('lake', None), ('lake', 'USA')])
+        import shapely.geometry
+        sea = shapely.geometry.shape(out[1]['geometry'])
+        self.assertAlmostEqual(sea.bounds[0], 4 - basemap.REGION, places=2)
+        self.assertEqual([x['properties'].get('country') for x in basemap.land(read)], [None, 'USA'])
 
     def test_the_borders_of_states_that_are_also_of_regions(self):
         # (A border of states that is also one of a region of the census, or that crosses water, is a border of states.)
         out = props(basemap.boundary(read))
         self.assertEqual([p['min_zoom'] for p in out if p['admin_level'] == 4], [2, 2, 4.6, 2])
         # (From the zoom before their own, for a style that shows them from there.)
-        self.assertEqual([x['tippecanoe']['minzoom'] for x in basemap.boundary(read)][2:], [1, 1, 3, 1])
+        self.assertEqual([x['tippecanoe']['minzoom'] for x in basemap.boundary(read)][3:], [1, 1, 3, 1])
 
     def test_the_borders_of_counties_within_a_state(self):
         # (Counties A and B of one state and C of another, side by side: the edge of A and B is a border of counties,

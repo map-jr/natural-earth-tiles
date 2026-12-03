@@ -27,7 +27,7 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     permissions:
       # The job pushes the tag and makes the release.
       contents: write
@@ -61,9 +61,11 @@ jobs:
       - name: Build the regions
         run: python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
       - name: Build the base map
-        run: python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
+        run: |
+          python scripts/fetch.py lsib work/src/basemap
+          python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
       - name: Build the United States in detail
-        run: python scripts/usdetail.py --source "$(python scripts/fetch.py usdetail work/src/usdetail)" --out work/out
+        run: python scripts/usdetail.py --source "$(python scripts/fetch.py usdetail work/src/usdetail)" --basemap work/src/basemap --out work/out
       - name: Package
         run: |
           mkdir work/release
@@ -84,9 +86,9 @@ jobs:
             echo
             echo "The names of the physical regions of Natural Earth as vector tiles, zooms 0 to 5 (\`ne-regions.pmtiles\`). Source: \`$(jq -r .regions.url sources.json)\` (Natural Earth $(jq -r .regions.version sources.json)), SHA-256 \`$(jq -r .regions.sha256 sources.json)\`."
             echo
-            echo "A base map from the vector data of Natural Earth at 1:10m as vector tiles, zooms 0 to 7 (\`ne-basemap.pmtiles\`). Source: the GeoJSON files of \`$(jq -r .basemap.url sources.json)\` (Natural Earth $(jq -r .basemap.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256."
+            echo "A base map from the vector data of Natural Earth at 1:10m as vector tiles, zooms 0 to 7 (\`ne-basemap.pmtiles\`). Source: the GeoJSON files of \`$(jq -r .basemap.url sources.json)\` (Natural Earth $(jq -r .basemap.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256; the borders of countries of the Large Scale International Boundaries of the Department of State, \`$(jq -r .lsib.url sources.json)\` ($(jq -r .lsib.version sources.json)), SHA-256 \`$(jq -r .lsib.sha256 sources.json)\`."
             echo
-            echo "The United States in detail as vector tiles, zooms 7 to 10 (\`us-detail.pmtiles\`): the borders of states and counties and the urban areas of the Census Bureau at 1:500,000, and the primary and secondary roads of TIGER/Line, in the layers of the base map. Source: the files of \`$(jq -r .usdetail.url sources.json)\` ($(jq -r .usdetail.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256."
+            echo "The United States in detail as vector tiles, zooms 7 to 10 (\`us-detail.pmtiles\`): the borders of states and counties and the urban areas of the Census Bureau at 1:500,000, and the water and the primary and secondary roads of TIGER/Line, in the layers of the base map. Source: the files of \`$(jq -r .usdetail.url sources.json)\` ($(jq -r .usdetail.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256."
             echo
             echo '```'
             cat work/release/SHA256SUMS

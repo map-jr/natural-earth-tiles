@@ -47,5 +47,22 @@ class Roads(unittest.TestCase):
         self.assertEqual({f['properties']['class']: f['tippecanoe']['minzoom'] for f in out}, {'minor': 9, 'motorway': 7, 'primary': 7})
 
 
+class Water(unittest.TestCase):
+    def test_the_zoom_where_a_body_of_water_is_seen(self):
+        # (As the lakes of the base map: a square of 0.1 degree at the equator covers 16 square pixels at zoom 5.)
+        import numpy
+        squares = numpy.array([box(0, 0, 0.1, 0.1), box(0, 0, 0.001, 0.001)], dtype=object)
+        self.assertEqual(list(usdetail.first_zoom(usdetail.mercator_area(squares))), [5, 12])
+
+    def test_pieces_that_meet_are_one_group(self):
+        import numpy
+        pieces = numpy.array([box(0, 0, 1, 1), box(1, 0, 2, 1), box(5, 5, 6, 6), box(1.5, 0.5, 3, 3)], dtype=object)
+        self.assertEqual(list(usdetail.groups(pieces)), [0, 0, 1, 0])
+
+    def test_islands_too_small_to_see_are_water(self):
+        lake = box(0, 0, 1, 1).difference(box(0.5, 0.5, 0.50001, 0.50001)).difference(box(0.1, 0.1, 0.3, 0.3))
+        self.assertEqual(len(usdetail.fill(lake).interiors), 1)
+
+
 if __name__ == '__main__':
     unittest.main()
