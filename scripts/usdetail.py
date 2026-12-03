@@ -71,7 +71,7 @@ MIN_ZOOM = {'motorway': 5, 'primary': 7, 'secondary': 8, 'minor': 9}
 # areas (AREAWATER), with the sea beyond the counties, in the region of the base map (basemap.region) and PAD degrees
 # more, so that it is drawn over the edge of the water of the base map.
 TIGER_COUNTIES = 'tl_2026_us_county.zip'
-# (Of 2026, but for two counties, of 2025, whose files of 2026 the server of the Census refuses to send.)
+# (Of 2026, but for three counties, of 2025, whose files of 2026 the server of the Census refuses to send.)
 AREAWATER = 'tl_*_{}_areawater.zip'
 PAD = 0.05
 # The states of the base map and their files: the 50 states, Washington, D.C. and Puerto Rico; not the island areas.
