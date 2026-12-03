@@ -63,9 +63,26 @@ jobs:
       - name: Build the base map
         run: |
           python scripts/fetch.py lsib work/src/basemap
-          python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
+          python scripts/fetch.py basemap work/src/basemap
+          python scripts/basemap.py --source work/src/basemap --out work/out
+      # The files of the Census, kept between runs: its server refuses a file at times, and a run that stopped on one
+      # downloads only those it lacks when it is run again.
+      - uses: actions/cache/restore@v4
+        with:
+          path: work/src/usdetail
+          key: usdetail-${{ hashFiles('sources.json') }}
+          restore-keys: |
+            usdetail-${{ hashFiles('sources.json') }}-
+            usdetail-
+      - name: Download the files of the Census
+        run: python scripts/fetch.py usdetail work/src/usdetail
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: work/src/usdetail
+          key: usdetail-${{ hashFiles('sources.json') }}-${{ github.run_id }}
       - name: Build the United States in detail
-        run: python scripts/usdetail.py --source "$(python scripts/fetch.py usdetail work/src/usdetail)" --basemap work/src/basemap --out work/out
+        run: python scripts/usdetail.py --source work/src/usdetail --basemap work/src/basemap --out work/out
       - name: Package
         run: |
           mkdir work/release
