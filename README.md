@@ -214,7 +214,10 @@ map, and one not seen by zoom 11 is left out (a pond of about a hectare), as is 
 What the water lacks: a river on the border with Canada or Mexico (the Detroit, the St. Lawrence, the Rio Grande) has
 only its half in the United States, as the other has no water areas in the public domain; and the rivers that are
 drawn as lines are those of Natural Earth, which can run beside the water of TIGER by a few hundred metres. The Census
-refuses to send its files of 2026 for two counties (28139, 72063), so they are of 2025.
+refuses to send its files of 2026 for two counties (28139, 72063), so they are of 2025. It also refuses others at
+times, for a while (it sends a page "Request Rejected" in their place): `fetch.py` tries those again after the others,
+for about half an hour, and the workflow **Release** keeps the files it has in its cache, so that a run that stopped
+on them can be run again.
 
 ## Use
 

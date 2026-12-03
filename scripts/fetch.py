@@ -24,8 +24,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def download(url: str, path: Path, size: int, sha256: str) -> None:
-    """Download a file unless it is there with its size, and stop when its SHA-256 is not the one given."""
+def download(url: str, path: Path, size: int, sha256: str) -> bool:
+    """Download a file unless it is there with its size, and stop when its SHA-256 is not the one given. False when the
+    server sent something else than the file (another size): the server of the Census at times sends a page "Request
+    Rejected" in its place, with the status 200, for one file and not the next."""
     if not path.is_file() or path.stat().st_size != size:
         print(f'Downloading {url}', file=sys.stderr)
         request = urllib.request.Request(url, headers={'User-Agent': 'natural-earth-tiles'})
@@ -40,6 +42,10 @@ def download(url: str, path: Path, size: int, sha256: str) -> None:
                     raise
                 print(f'{url}: {e}; again', file=sys.stderr)
                 time.sleep(10 * (attempt + 1))
+        if path.stat().st_size != size:
+            print(f'{url}: {path.stat().st_size} bytes, not {size}: refused', file=sys.stderr)
+            path.unlink()
+            return False
 
     digest = hashlib.sha256()
     with open(path, 'rb') as f:
@@ -50,6 +56,11 @@ def download(url: str, path: Path, size: int, sha256: str) -> None:
             f'{path.name}: SHA-256 is {digest.hexdigest()}, and sources.json has {sha256}. '
             'The source has changed the file: check it, then update sources.json.'
         )
+    return True
+
+
+# The waits, in seconds, before each new try of the files that were refused (about half an hour in all).
+WAITS = (60, 120, 240, 480, 960)
 
 
 def main(name: str, out_dir: str) -> None:
@@ -60,14 +71,28 @@ def main(name: str, out_dir: str) -> None:
     if 'files' in source:
         # (A file is named by its path under `url`, and saved by its name; four at a time, for the thousands of files
         # of the Census.)
-        with ThreadPoolExecutor(4) as pool:
-            list(pool.map(lambda item: download(source['url'] + item[0], out / Path(item[0]).name, item[1]['size'], item[1]['sha256']),
-                          source['files'].items()))
+        # A file that is refused is tried again after the others, and again after each wait.
+        files = list(source['files'].items())
+        for wait in (*WAITS, None):
+            with ThreadPoolExecutor(4) as pool:
+                got = list(pool.map(lambda item: download(source['url'] + item[0], out / Path(item[0]).name, item[1]['size'], item[1]['sha256']), files))
+            files = [item for item, ok in zip(files, got) if not ok]
+            if not files:
+                break
+            if wait is None:
+                sys.exit(f'Refused: {", ".join(Path(f).name for f, _ in files)}. Run again later: the files that are there are kept.')
+            print(f'{len(files)} files refused; again in {wait} s', file=sys.stderr)
+            time.sleep(wait)
         print(out)
         return
 
     archive = out / Path(source['url']).name
-    download(source['url'], archive, source['size'], source['sha256'])
+    for wait in (*WAITS, None):
+        if download(source['url'], archive, source['size'], source['sha256']):
+            break
+        if wait is None:
+            sys.exit(f'Refused: {source["url"]}. Run again later.')
+        time.sleep(wait)
 
     if 'tif' not in source:
         print(archive)
