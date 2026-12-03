@@ -13,5 +13,108 @@
     "sha256": "b7b26e50ea917d3696aec87f932def2bf5f890f5770e441d59c162c6f4c92a77",
     "size": 5583870,
     "version": "5.1.2"
+  },
+  "basemap": {
+    "title": "Natural Earth vector data (1:10m)",
+    "url": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/",
+    "version": "5.1.2",
+    "files": {
+      "ne_10m_admin_0_boundary_lines_disputed_areas.geojson": {
+        "sha256": "69f19da764e6982b43aebae4b1a356ffe74c33f2a3cdb462637c0ba8e969c30b",
+        "size": 183831
+      },
+      "ne_10m_admin_0_boundary_lines_land.geojson": {
+        "sha256": "74d9c16229c095fde65943a9919e337682f044bcebccb120764f38edf3b70f4a",
+        "size": 2284669
+      },
+      "ne_10m_admin_0_countries.geojson": {
+        "sha256": "239eec57ac17f100a11e2536cffc56752c318b50ae765b0918ff7aab4ce8f255",
+        "size": 13287234
+      },
+      "ne_10m_admin_1_states_provinces.geojson": {
+        "sha256": "22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5",
+        "size": 40726851
+      },
+      "ne_10m_admin_1_states_provinces_lines.geojson": {
+        "sha256": "1a1f30ccaaf4cc9c4bde34266f0b8cbb955d3a4cf254b756912255f2ec7c75b6",
+        "size": 21092537
+      },
+      "ne_10m_airports.geojson": {
+        "sha256": "28892a892f670f1cf654c62253c6169fdc2504b92c956addb4ac8224f50cebe0",
+        "size": 1217477
+      },
+      "ne_10m_antarctic_ice_shelves_polys.geojson": {
+        "sha256": "8f9bf62368695f5664b5fcd9bc0e2baea66da295aea014ce0e9cf510f209898d",
+        "size": 561580
+      },
+      "ne_10m_geography_marine_polys.geojson": {
+        "sha256": "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
+        "size": 1692635
+      },
+      "ne_10m_geography_regions_elevation_points.geojson": {
+        "sha256": "f98a16867867146ec4146d6d4b18c823eeedb2825947de666116cf9a4e3f43cb",
+        "size": 862686
+      },
+      "ne_10m_geography_regions_polys.geojson": {
+        "sha256": "b7b26e50ea917d3696aec87f932def2bf5f890f5770e441d59c162c6f4c92a77",
+        "size": 5583870
+      },
+      "ne_10m_glaciated_areas.geojson": {
+        "sha256": "04fd2303d5f0ece2cf482af19d06731d745db9690501d7b0a2a4b7fe23a7726f",
+        "size": 5876193
+      },
+      "ne_10m_lakes.geojson": {
+        "sha256": "2d036f53dedec578001c5c30c2959ee7d4eebc1306900fa4367c49929ec8f2d9",
+        "size": 5043554
+      },
+      "ne_10m_lakes_europe.geojson": {
+        "sha256": "b4dd9e7a5edd0d07b54768b5404d1ebe77f80b9d579c85fff65f90cf50369769",
+        "size": 1008063
+      },
+      "ne_10m_lakes_north_america.geojson": {
+        "sha256": "76f49d4b698f3529e690136a989713bcd3c028ade150346f4b358de9815cfc43",
+        "size": 1810283
+      },
+      "ne_10m_minor_islands.geojson": {
+        "sha256": "8c933ca7a4760256bdc46408355706e39764b0fa01c160c28888b90b4faec29f",
+        "size": 1320514
+      },
+      "ne_10m_ocean.geojson": {
+        "sha256": "f9696a1337c746a0f6c8c13bc60d0f230d2ef8d105198d5657726c8f8e763fc2",
+        "size": 10151895
+      },
+      "ne_10m_playas.geojson": {
+        "sha256": "3ece2a37f3e87d46869a45b05205bb78e273c83e191cee9ab60936368f4b9cc6",
+        "size": 196035
+      },
+      "ne_10m_populated_places.geojson": {
+        "sha256": "9b8e3de09048ef00dfc70357dbb9fa324493f214b5e0ae4daf1aa79a8d10116b",
+        "size": 19359003
+      },
+      "ne_10m_railroads.geojson": {
+        "sha256": "a0962d7866060ae3e24df255f6d662389ac9ba7e0df40cf329c2281190b861e6",
+        "size": 39598080
+      },
+      "ne_10m_rivers_europe.geojson": {
+        "sha256": "90712202ac46985812e90840df9acd5101599a9c649868d5bc55ee96c2fedd4c",
+        "size": 2534505
+      },
+      "ne_10m_rivers_lake_centerlines.geojson": {
+        "sha256": "bb854a900ecbd3b408df46d5e16e3e0f974ba55993f9d8b5c26e855273c0905a",
+        "size": 7307743
+      },
+      "ne_10m_rivers_north_america.geojson": {
+        "sha256": "dcd2348655a5f3d0ea7be35024073ab24f09115d2e4efb77e7bc0a33567db682",
+        "size": 8734704
+      },
+      "ne_10m_roads.geojson": {
+        "sha256": "66a0c7b438e92fd124822cc5921cfa11042f48c294ade5e0f03f2c6640fd0248",
+        "size": 50474096
+      },
+      "ne_10m_urban_areas.geojson": {
+        "sha256": "5136ffd816a9b28c0f295e6797b4c03eaa421be80d78b90f542db4a932dd4497",
+        "size": 27943663
+      }
+    }
   }
 }

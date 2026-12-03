@@ -1,6 +1,6 @@
-# Once a month, downloads the Natural Earth sources (the raster and the regions) and compares their SHA-256 with
-# sources.json. The run fails when Natural Earth has changed a file: then check the new file, update sources.json and
-# make a new release.
+# Once a month, downloads the Natural Earth sources (the raster, the regions and the files of the base map) and
+# compares their SHA-256 with sources.json. The run fails when Natural Earth has changed a file: then check the new file,
+# update sources.json and make a new release.
 name: Check source
 on:
   schedule:
@@ -19,3 +19,4 @@ jobs:
           python-version: '3.13'
       - run: python scripts/fetch.py ne2sr "$RUNNER_TEMP/src"
       - run: python scripts/fetch.py regions "$RUNNER_TEMP/src"
+      - run: python scripts/fetch.py basemap "$RUNNER_TEMP/src/basemap"
