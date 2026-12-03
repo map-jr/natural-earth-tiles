@@ -106,8 +106,8 @@ A style chooses the zoom of each name with a filter on `min_label`, as
 | | |
 |---|---|
 | Source | 26 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
-| Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. |
-| Size | About 32 MB; a tile is at most about 110 KB |
+| Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. Zoom 7 has the shapes as they are, not simplified, on a grid of 8192 (38 m): a line is within about 25 m of the source, where its points are 0.2 to 4.5 km apart. |
+| Size | About 34 MB; a tile is at most about 110 KB |
 
 Each feature is in the tiles from the zoom where Natural Earth shows it (its `min_zoom`, as a whole zoom: 5.7 is in
 zoom 5), and every feature of a zoom is kept: none is dropped to make a tile smaller. The points of a name have that

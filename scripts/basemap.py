@@ -430,8 +430,8 @@ def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None
     tippecanoe 2.49 leaves out most features that have a `minzoom` of their own (of 19 countries at zoom 0 it keeps 1),
     so each zoom is made on its own, from the features of that zoom without a zoom of their own, and tile-join puts the
     zooms together. In each zoom no feature is dropped to make a tile smaller (-r1 and no limits), and the shapes are
-    simplified for the zoom, as tippecanoe does. No --attribution: Natural Earth is in the public domain, and a map
-    that shows the tiles needs no credit.
+    simplified for the zoom, as tippecanoe does, but in the last. No --attribution: Natural Earth is in the public
+    domain, and a map that shows the tiles needs no credit.
     """
     parts = []
     for z in range(maxzoom + 1):
@@ -445,7 +445,10 @@ def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None
                         f.write(json.dumps({k: v for k, v in x.items() if k != 'tippecanoe'}, ensure_ascii=False) + '\n')
             args += ['-L', json.dumps({'file': str(path), 'layer': layer})]
         part = tmp / f'z{z}.pmtiles'
-        subprocess.run(['tippecanoe', '-o', str(part), '--force', '--quiet', f'-Z{z}', f'-z{z}', '-r1', '--no-feature-limit',
+        # (The last zoom, which a map draws larger above it, has the shapes of Natural Earth as they are: not
+        # simplified, on a grid of 8192 (38 m at zoom 7, where 4096 is 76 m), the grid of MapLibre GL JS.)
+        last = ['-d13', '--no-line-simplification'] if z == maxzoom else []
+        subprocess.run(['tippecanoe', '-o', str(part), '--force', '--quiet', f'-Z{z}', f'-z{z}', *last, '-r1', '--no-feature-limit',
                         '--no-tile-size-limit', '--no-tiny-polygon-reduction', '--detect-shared-borders', *args], check=True)
         parts.append(str(part))
     # (tile-join warns that the parts have other zooms, which is the point of it.)
