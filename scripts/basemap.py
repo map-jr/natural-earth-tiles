@@ -1,0 +1,352 @@
+"""Make vector tiles of a base map from the vector data of Natural Earth at 1:10m: the sea and the lakes, rivers,
+glaciers, built-up areas, borders, roads, railways, airports, and the names of countries, states, cities, seas and
+lakes. Zooms 0 to 7; a map draws zoom 7 larger above it. All of it is in the public domain.
+
+    python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src)" --out work/out
+
+Writes, under --out:
+
+    ne-basemap.pmtiles      the tiles as one PMTiles archive (Mapbox Vector Tiles, gzip)
+    ne-basemap.build.json   the settings, the number of features of each layer, and the versions of the tools
+
+The layers and their properties are in the README ("The base map"). A feature is in the tiles from the zoom where
+Natural Earth shows it (its `min_zoom`, as a whole zoom); the points also keep the zoom of their name (`min_label`),
+which a style filters on.
+
+The names are those of Natural Earth: `name` (in the Latin script), `name_en`, and `name:<language>` in the languages
+of LANGUAGES, the keys of the names of `ne-regions.pmtiles`.
+
+Needs tippecanoe 2.17 or later on the PATH (`apt-get install tippecanoe` on Ubuntu 24.04).
+"""
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from regions import LANGUAGES, cased, label_point, tippecanoe_version  # noqa: E402
+
+ROOT = Path(__file__).resolve().parent.parent
+MAXZOOM = 7
+NAME = 'ne-basemap'
+
+# The kinds of lake, by the featurecla of Natural Earth.
+LAKES = {'Lake': 'lake', 'Reservoir': 'reservoir', 'Alkaline Lake': 'salt'}
+# The kinds of road, by the type of Natural Earth. An expressway is a `motorway`, whatever its type.
+ROADS = {'Major Highway': 'primary', 'Beltway': 'primary', 'Bypass': 'primary', 'Secondary Highway': 'secondary',
+         'Road': 'minor', 'Unknown': 'minor', 'Track': 'minor', 'Ferry Route': 'ferry', 'Ferry, seasonal': 'ferry'}
+# The zoom of a railway by its scalerank, which is its only measure of importance.
+RAIL_ZOOM = {4: 4, 5: 5, 6: 5, 7: 6, 8: 6, 9: 7, 10: 7}
+# The kinds of sea, by the featurecla of Natural Earth; the others are a `sea`.
+SEAS = {'ocean', 'sea', 'gulf', 'bay', 'strait', 'sound', 'channel', 'lagoon', 'fjord', 'inlet'}
+# The kinds of border of a country, by the featurecla of Natural Earth: those that are not settled are `disputed`.
+SETTLED = {'International boundary (verify)', 'Overlay limit', 'Lease limit'}
+# The borders of states and provinces that are drawn: not the statistical ones.
+STATE_LINES = {'Admin-1 boundary', 'Admin-1 region boundary'}
+# The places that are drawn: not a scientific station, a weather station or a historic place.
+PLACES = {'Populated place', 'Populated Place', 'Admin-0 capital', 'Admin-0 capital alt', 'Admin-0 region capital',
+          'Admin-1 capital', 'Admin-1 region capital'}
+CAPITALS = {'Admin-0 capital': 2, 'Admin-0 capital alt': 2, 'Admin-1 capital': 4, 'Admin-1 region capital': 4}
+
+# The files of Natural Earth that each layer is made from (the `files` of `basemap` in sources.json).
+FILES = {
+    'water': ['ne_10m_ocean', 'ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'],
+    'land': ['ne_10m_minor_islands'],
+    'landcover': ['ne_10m_glaciated_areas', 'ne_10m_antarctic_ice_shelves_polys', 'ne_10m_playas', 'ne_10m_urban_areas'],
+    'waterway': ['ne_10m_rivers_lake_centerlines', 'ne_10m_rivers_europe', 'ne_10m_rivers_north_america'],
+    'boundary': ['ne_10m_admin_0_boundary_lines_land', 'ne_10m_admin_0_boundary_lines_disputed_areas',
+                 'ne_10m_admin_1_states_provinces_lines'],
+    'transportation': ['ne_10m_roads', 'ne_10m_railroads'],
+    'place': ['ne_10m_geography_regions_polys', 'ne_10m_admin_0_countries', 'ne_10m_admin_1_states_provinces',
+              'ne_10m_populated_places'],
+    'water_name': ['ne_10m_geography_marine_polys', 'ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'],
+    'airport': ['ne_10m_airports'],
+}
+
+
+def parse_args(argv=None):
+    p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    p.add_argument('--source', required=True, help='The folder of the GeoJSON files of Natural Earth')
+    p.add_argument('--out', required=True, help='The folder of the archive')
+    return p.parse_args(argv)
+
+
+def get(p: dict, key: str):
+    """A property by its name in either case, as Natural Earth writes some files in capitals: None when it is empty."""
+    v = p.get(key, p.get(key.upper()))
+    return None if v is None or (isinstance(v, str) and not v.strip()) else v
+
+
+def number(v, default=None):
+    try:
+        return default if v is None or math.isnan(float(v)) else float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def whole(v):
+    """A number as an int when it is one, as `min_label` and the ranks are written."""
+    return int(v) if v is not None and float(v).is_integer() else (round(v, 1) if v is not None else None)
+
+
+def zoom(v, default=0) -> int:
+    """The first zoom of the tiles that has a feature of Natural Earth's `min_zoom` (5.7 is in zoom 5 and above)."""
+    return max(0, min(MAXZOOM, int(math.floor(number(v, default)))))
+
+
+def names(p: dict) -> dict:
+    """`name`, `name_en` and `name:<language>`, from a feature of Natural Earth."""
+    out = {}
+    name = get(p, 'name')
+    if name:
+        out['name'] = cased(name)
+    if get(p, 'name_en'):
+        out['name_en'] = cased(get(p, 'name_en'))
+    for l in LANGUAGES:
+        v = get(p, f'name_{l}')
+        if v:
+            out[f'name:{l}'] = v
+    if 'name' not in out and 'name_en' in out:
+        out['name'] = out['name_en']
+    return out
+
+
+def feature(geometry, properties, minzoom=0, maxzoom=None) -> dict:
+    t = {'minzoom': minzoom}
+    if maxzoom is not None:
+        t['maxzoom'] = maxzoom
+    return {'type': 'Feature', 'geometry': geometry, 'tippecanoe': t,
+            'properties': {k: v for k, v in properties.items() if v is not None}}
+
+
+def water(read):
+    for f in read('ne_10m_ocean'):
+        yield feature(f['geometry'], {'class': 'ocean'})
+    for source in ('ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'):
+        for f in read(source):
+            p = f['properties']
+            yield feature(f['geometry'], {'class': LAKES.get(get(p, 'featurecla'), 'lake')}, zoom(get(p, 'min_zoom'), MAXZOOM))
+
+
+def land(read):
+    """The small islands, which the polygon of the ocean covers: a style draws them in the color of the land."""
+    for f in read('ne_10m_minor_islands'):
+        yield feature(f['geometry'], {'class': 'island'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+
+
+def landcover(read):
+    for f in read('ne_10m_glaciated_areas'):
+        yield feature(f['geometry'], {'class': 'ice'}, zoom(get(f['properties'], 'min_zoom')))
+    for f in read('ne_10m_antarctic_ice_shelves_polys'):
+        yield feature(f['geometry'], {'class': 'ice_shelf'})
+    for f in read('ne_10m_playas'):
+        yield feature(f['geometry'], {'class': 'playa'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+    for f in read('ne_10m_urban_areas'):
+        yield feature(f['geometry'], {'class': 'urban'}, zoom(get(f['properties'], 'min_zoom'), MAXZOOM))
+
+
+def waterway(read):
+    """The rivers and canals, without the lines through the lakes (`Lake Centerline`)."""
+    for source in FILES['waterway']:
+        for f in read(source):
+            p = f['properties']
+            cla = get(p, 'featurecla') or ''
+            if cla == 'Lake Centerline':
+                continue
+            yield feature(f['geometry'], {
+                'class': 'canal' if cla == 'Canal' else 'river', 'intermittent': 1 if 'Intermittent' in cla else None,
+                'rank': whole(number(get(p, 'scalerank'))), 'min_label': whole(number(get(p, 'min_label'))), **names(p),
+            }, zoom(get(p, 'min_zoom'), MAXZOOM))
+
+
+def boundary(read):
+    for f in read('ne_10m_admin_0_boundary_lines_land'):
+        p = f['properties']
+        yield feature(f['geometry'], {'admin_level': 2, 'disputed': 0 if get(p, 'featurecla') in SETTLED else 1},
+                      zoom(get(p, 'min_zoom')))
+    # (The lines of the areas that are claimed by more than one country, and of the countries that broke away.)
+    for f in read('ne_10m_admin_0_boundary_lines_disputed_areas'):
+        p = f['properties']
+        yield feature(f['geometry'], {'admin_level': 2, 'disputed': 1}, zoom(get(p, 'min_zoom')))
+    for f in read('ne_10m_admin_1_states_provinces_lines'):
+        p = f['properties']
+        if get(p, 'featurecla') not in STATE_LINES:
+            continue
+        mz = number(get(p, 'min_zoom'), MAXZOOM)
+        yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz)}, zoom(mz))
+
+
+def transportation(read):
+    for f in read('ne_10m_roads'):
+        p = f['properties']
+        cls = ROADS.get(get(p, 'type'), 'minor')
+        if get(p, 'expressway') == 1 and cls != 'ferry':
+            cls = 'motorway'
+        network, ref = shield(p)
+        mz = number(get(p, 'min_zoom'), MAXZOOM)
+        yield feature(f['geometry'], {
+            'class': cls, 'network': network, 'ref': ref, 'ref_length': len(ref) if ref else None,
+            'toll': 1 if get(p, 'toll') == 1 else None, 'min_zoom': whole(mz),
+        }, zoom(mz))
+    for f in read('ne_10m_railroads'):
+        p = f['properties']
+        if get(p, 'featurecla') != 'Railroad':
+            continue
+        rank = int(number(get(p, 'scalerank'), 10))
+        yield feature(f['geometry'], {'class': 'rail', 'rank': rank}, RAIL_ZOOM.get(rank, MAXZOOM))
+
+
+def shield(p: dict):
+    """The network of a road, by the names of the road shields of OSM Americana, and its number."""
+    level, country, ref = get(p, 'level'), get(p, 'sov_a3'), get(p, 'name')
+    if not ref or not level or len(str(ref)) > 6:
+        return None, None
+    ref = str(ref).strip()
+    if level == 'E':
+        return 'e-road', f'E{ref}' if not ref.startswith('E') else ref
+    network = {('USA', 'Interstate'): 'US:I', ('USA', 'Federal'): 'US:US', ('MEX', 'Federal'): 'MX:MX'}.get((country, level))
+    return network, ref
+
+
+def place(read):
+    # Continents, at their point (zooms 0 and 1).
+    for f in read('ne_10m_geography_regions_polys'):
+        p = f['properties']
+        if get(p, 'featurecla') != 'Continent':
+            continue
+        yield feature({'type': 'Point', 'coordinates': label_point(f['geometry'], 20)}, {'class': 'continent', **names(p)}, 0, 1)
+    for f in read('ne_10m_admin_0_countries'):
+        p = f['properties']
+        x, y, ml = number(get(p, 'label_x')), number(get(p, 'label_y')), number(get(p, 'min_label'), 5)
+        if x is None or y is None:
+            continue
+        yield feature({'type': 'Point', 'coordinates': [round(x, 4), round(y, 4)]}, {
+            'class': 'country', 'rank': int(number(get(p, 'labelrank'), 6)), 'min_label': whole(ml),
+            'iso_a2': get(p, 'iso_a2_eh') or get(p, 'iso_a2'), **names(p),
+        }, zoom(ml - 1))
+    for f in read('ne_10m_admin_1_states_provinces'):
+        p = f['properties']
+        x, y, ml = number(get(p, 'longitude')), number(get(p, 'latitude')), number(get(p, 'min_label'), 11)
+        if x is None or y is None or ml > 10:
+            continue
+        yield feature({'type': 'Point', 'coordinates': [round(x, 4), round(y, 4)]}, {
+            'class': 'state', 'rank': int(number(get(p, 'labelrank'), 9)), 'min_label': whole(ml),
+            'abbrev': get(p, 'abbrev'), 'country': get(p, 'adm0_a3'), **names(p),
+        }, zoom(ml - 1))
+    for f in read('ne_10m_populated_places'):
+        p = f['properties']
+        cla = get(p, 'featurecla')
+        if cla not in PLACES:
+            continue
+        mz = number(get(p, 'min_zoom'), MAXZOOM)
+        yield feature(f['geometry'], {
+            'class': 'city', 'rank': int(number(get(p, 'scalerank'), 10)), 'capital': CAPITALS.get(cla),
+            'population': int(number(get(p, 'pop_max'), 0)) or None, 'min_zoom': whole(mz), **names(p),
+        }, zoom(mz))
+
+
+def water_name(read):
+    for f in read('ne_10m_geography_marine_polys'):
+        p = f['properties']
+        cla = get(p, 'featurecla')
+        if cla not in SEAS and cla != 'generic' or not get(p, 'name'):
+            continue
+        ml = number(get(p, 'min_label'), 6)
+        yield feature({'type': 'Point', 'coordinates': label_point(f['geometry'], 24)}, {
+            'class': cla if cla in SEAS else 'sea', 'rank': int(number(get(p, 'scalerank'), 9)), 'min_label': whole(ml), **names(p),
+        }, zoom(ml - 1))
+    for source in ('ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'):
+        for f in read(source):
+            p = f['properties']
+            if not get(p, 'name'):
+                continue
+            ml = number(get(p, 'min_label'), 8)
+            yield feature({'type': 'Point', 'coordinates': label_point(f['geometry'], 12)}, {
+                'class': 'lake', 'rank': int(number(get(p, 'scalerank'), 12)), 'min_label': whole(ml), **names(p),
+            }, zoom(ml - 1))
+
+
+def airport(read):
+    for f in read('ne_10m_airports'):
+        p = f['properties']
+        kind = get(p, 'type') or ''
+        yield feature(f['geometry'], {
+            'class': 'military' if kind.startswith('military') or kind == 'military' else 'spaceport' if kind == 'spaceport'
+            else 'major' if 'major' in kind else 'minor',
+            'iata': get(p, 'iata_code'), 'rank': int(number(get(p, 'scalerank'), 9)), **names(p),
+        }, zoom(number(get(p, 'scalerank'), 9) - 1))
+
+
+LAYERS = {'water': water, 'land': land, 'landcover': landcover, 'waterway': waterway, 'boundary': boundary,
+          'transportation': transportation, 'place': place, 'water_name': water_name, 'airport': airport}
+
+
+def reader(folder: Path):
+    cache = {}
+
+    def read(name):
+        if name not in cache:
+            cache[name] = [f for f in json.loads((folder / f'{name}.geojson').read_text())['features'] if f.get('geometry')]
+        return cache[name]
+    return read
+
+
+def tile(layers: dict, archive: Path, tmp: Path, maxzoom: int = MAXZOOM) -> None:
+    """
+    Write the features of each layer (`{layer: [feature]}`) as tiles of zooms 0 to `maxzoom`, each feature from its
+    zoom (`tippecanoe.minzoom`) to its last (`tippecanoe.maxzoom`, or the last of all).
+
+    tippecanoe 2.49 leaves out most features that have a `minzoom` of their own (of 19 countries at zoom 0 it keeps 1),
+    so each zoom is made on its own, from the features of that zoom without a zoom of their own, and tile-join puts the
+    zooms together. In each zoom no feature is dropped to make a tile smaller (-r1 and no limits), and the shapes are
+    simplified for the zoom, as tippecanoe does. No --attribution: Natural Earth is in the public domain, and a map
+    that shows the tiles needs no credit.
+    """
+    parts = []
+    for z in range(maxzoom + 1):
+        args = []
+        for layer, features in layers.items():
+            path = tmp / f'{layer}-{z}.geojsonl'
+            with open(path, 'w') as f:
+                for x in features:
+                    t = x['tippecanoe']
+                    if t['minzoom'] <= z <= t.get('maxzoom', maxzoom):
+                        f.write(json.dumps({k: v for k, v in x.items() if k != 'tippecanoe'}, ensure_ascii=False) + '\n')
+            args += ['-L', json.dumps({'file': str(path), 'layer': layer})]
+        part = tmp / f'z{z}.pmtiles'
+        subprocess.run(['tippecanoe', '-o', str(part), '--force', '--quiet', f'-Z{z}', f'-z{z}', '-r1', '--no-feature-limit',
+                        '--no-tile-size-limit', '--no-tiny-polygon-reduction', '--detect-shared-borders', *args], check=True)
+        parts.append(str(part))
+    # (tile-join warns that the parts have other zooms, which is the point of it.)
+    subprocess.run(['tile-join', '-o', str(archive), '--force', '--quiet', '--no-tile-size-limit', '-n', 'Natural Earth base map',
+                    '-N', 'A base map from the vector data of Natural Earth at 1:10m. Public domain.', *parts],
+                   check=True, stderr=subprocess.DEVNULL)
+
+
+def build(args) -> Path:
+    if not shutil.which('tippecanoe') or not shutil.which('tile-join'):
+        sys.exit('tippecanoe is not on the PATH: install it (apt-get install tippecanoe on Ubuntu 24.04).')
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    read = reader(Path(args.source))
+    layers = {layer: list(make(read)) for layer, make in LAYERS.items()}
+    counts = {layer: len(features) for layer, features in layers.items()}
+    archive = out / f'{NAME}.pmtiles'
+    with tempfile.TemporaryDirectory() as tmp:
+        tile(layers, archive, Path(tmp))
+    sources = json.loads((ROOT / 'sources.json').read_text())
+    (out / f'{NAME}.build.json').write_text(json.dumps({
+        'source': {k: v for k, v in sources['basemap'].items() if k != 'files'}, 'files': sorted(set(sum(FILES.values(), []))),
+        'features': counts, 'maxzoom': MAXZOOM, 'tippecanoe': tippecanoe_version(), 'python': sys.version.split()[0],
+    }, indent=2) + '\n')
+    print(f'{archive}: {sum(counts.values()):,} features, {archive.stat().st_size:,} bytes', file=sys.stderr)
+    return archive
+
+
+if __name__ == '__main__':
+    build(parse_args())

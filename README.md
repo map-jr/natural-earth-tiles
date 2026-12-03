@@ -13,6 +13,12 @@ basins) as vector tiles:
 - **`ne-regions.pmtiles`**: one point for each region, where its name goes, in a PMTiles archive of vector tiles. See
   [The region names](#the-region-names).
 
+And a base map from the vector data of Natural Earth, for a map that needs no credit:
+
+- **`ne-basemap.pmtiles`**: the sea, lakes, rivers, glaciers, built-up areas, borders, roads, railways, airports, and
+  the names of continents, countries, states, cities, seas and lakes, as vector tiles of zooms 0 to 7. See
+  [The base map](#the-base-map).
+
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
 transparent pixels at 180 degrees, at zooms 0, 1, 3 and 5, and a transparent last row at about 85° S at zooms 4 and 6.
 These tiles are made from the source again, and a check (`scripts/check.py`) stops a release that has such pixels.
@@ -28,6 +34,8 @@ The files of the latest release:
 | [`ne2sr.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne2sr.build.json) | The settings of the build and the versions of the tools |
 | [`ne-regions.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-regions.pmtiles) | The names of the physical regions as vector tiles |
 | [`ne-regions.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-regions.build.json) | The settings of the build of the regions and the versions of the tools |
+| [`ne-basemap.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-basemap.pmtiles) | The base map as vector tiles |
+| [`ne-basemap.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-basemap.build.json) | The settings of the build of the base map, the number of features of each layer and the versions of the tools |
 | [`SHA256SUMS`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/SHA256SUMS) | The SHA-256 of each file |
 
 A release is a file to download, not a tile server: host the files where a map can read them (a bucket, a static web
@@ -93,6 +101,44 @@ A style chooses the zoom of each name with a filter on `min_label`, as
 }
 ```
 
+## The base map
+
+| | |
+|---|---|
+| Source | 23 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
+| Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. |
+| Size | About 29 MB; a tile is at most about 100 KB |
+
+Each feature is in the tiles from the zoom where Natural Earth shows it (its `min_zoom`, as a whole zoom: 5.7 is in
+zoom 5), and every feature of a zoom is kept: none is dropped to make a tile smaller. The points of a name have that
+zoom from the zoom before their `min_label`, which they keep, so that a style can show a name from the zoom it
+chooses. A railway has no `min_zoom` in Natural Earth: it is in the tiles by its `scalerank`, from zoom 4 (4) to
+zoom 7 (9 and 10).
+
+tippecanoe 2.49 leaves out most of the features that have a zoom of their own (of the 19 countries of zoom 0 it kept
+one), so `scripts/basemap.py` makes each zoom on its own, from the features of that zoom, and joins the zooms with
+`tile-join`.
+
+| Layer | Features | Properties |
+|---|---|---|
+| `water` | The sea (`ne_10m_ocean`) and the lakes (`ne_10m_lakes`, and the more detailed lakes of Europe and North America) | `class`: `ocean`, `lake`, `reservoir` or `salt` (an alkaline lake) |
+| `land` | The small islands (`ne_10m_minor_islands`), from zoom 6, which the polygon of the sea covers: a style draws them in the color of the land | `class`: `island` |
+| `landcover` | Glaciers, the ice shelves of Antarctica, playas and built-up areas | `class`: `ice`, `ice_shelf`, `playa` or `urban` |
+| `waterway` | Rivers and canals, of the world and the more detailed ones of Europe and North America, without the lines through the lakes | `class`: `river` or `canal`; `intermittent`: 1; `rank` (the scalerank: 0 to 12, 0 is the largest); `min_label`; the names |
+| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, and the borders of states and provinces (not the statistical ones) | `admin_level`: 2 or 4; `disputed`: 0 or 1 (of a country); `min_zoom` (of a state) |
+| `transportation` | Roads (`ne_10m_roads`), ferries and railways | `class`: `motorway` (an expressway), `primary` (a major highway), `secondary`, `minor`, `ferry` or `rail`; `network`, `ref` and `ref_length` (below); `toll`: 1; `min_zoom`; `rank` (of a railway) |
+| `place` | Continents (zooms 0 and 1), countries and states at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); the names |
+| `water_name` | Oceans, seas, gulfs, bays, straits and other waters (`ne_10m_geography_marine_polys`), and lakes, at the point of their name | `class`: `ocean`, `sea`, `gulf`, `bay`, `strait`, `sound`, `channel`, `lagoon`, `fjord`, `inlet` or `lake`; `rank` (the scalerank); `min_label`; the names |
+| `airport` | Airports (`ne_10m_airports`) | `class`: `major`, `minor`, `military` or `spaceport`; `iata`; `rank` (the scalerank); the names |
+
+The names are those of Natural Earth: `name`, in the Latin script and in the case of the other names (`Indian Ocean`
+where the source has `INDIAN OCEAN`), `name_en`, and `name:<language>` in the 25 languages of the region names.
+
+The number of a road is its `ref`. `network` names the network of the shield of a road, by the names of
+[OSM Americana](https://github.com/osm-americana/openstreetmap-americana): `US:I` (an Interstate), `US:US` (a US
+Highway), `MX:MX` (a federal highway of Mexico) and `e-road` (a European route, whose `ref` is `E25`). Natural Earth
+does not say which state a state route is in, so such a road has a `ref` and no `network`.
+
 ## Use
 
 ### MapLibre GL JS with PMTiles
@@ -147,8 +193,14 @@ For the region names, with tippecanoe 2.17 or later on the PATH (`apt-get instal
 python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
 ```
 
+For the base map, with tippecanoe and tile-join (about 2 minutes on 4 cores):
+
+```bash
+python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
+```
+
 `fetch.py` downloads the zip of Natural Earth, stops when its SHA-256 is not the one in `sources.json`, and unzips the
-GeoTIFF (for the regions, it downloads the GeoJSON). `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
+GeoTIFF (for the regions, it downloads the GeoJSON; for the base map, each GeoJSON file into the folder). `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
 on 4 cores, most of it in encoding the tiles. `check.py` checks every tile: each is there, is 512 x 512 pixels and
 opaque, each PNG tile has the pixels of its WebP tile, and the PMTiles archive holds the WebP tiles. It also checks any
 folder of tiles in the same layout:
@@ -158,8 +210,8 @@ python scripts/check.py --folder path/to/ofm/ne2sr --maxzoom 6 --no-pmtiles
 ```
 
 The tests build tiles of a small synthetic world, check them, and test that they have no seam at 180 degrees. They
-also test the points and the names of the regions, and build an archive of a few regions when tippecanoe is on the
-PATH:
+also test the points and the names of the regions and the layers of the base map, and build an archive of a few
+regions and one of a few features of the base map when tippecanoe is on the PATH:
 
 ```bash
 python -m unittest discover tests -v
@@ -179,7 +231,7 @@ OpenFreeMap do.
 ## Release
 
 Run the workflow **Release** from the Actions tab, on `main`, with a version such as `1.0.0`. It tests, downloads the
-sources, builds the raster tiles and the region names, checks, and makes the release `v<version>` with the files
+sources, builds the raster tiles, the region names and the base map, checks, and makes the release `v<version>` with the files
 above. Two builds of the archive of the regions from the same source were not the same bytes, so a site that copies
 it checks it by the `SHA256SUMS` of its release. A new version is for a new source, a
 change of the tiles, or a fix.

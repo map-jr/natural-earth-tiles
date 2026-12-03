@@ -5,6 +5,8 @@
 # - ne2sr.build.json: the settings and the versions of the tools
 # - ne-regions.pmtiles: the names of the physical regions of Natural Earth, as vector tiles (scripts/regions.py)
 # - ne-regions.build.json: its settings and the versions of the tools
+# - ne-basemap.pmtiles: a base map from the vector data of Natural Earth, as vector tiles (scripts/basemap.py)
+# - ne-basemap.build.json: its settings, the number of features of each layer and the versions of the tools
 # - SHA256SUMS
 #
 # Start it from the Actions tab (Run workflow, on main) with the version.
@@ -56,13 +58,16 @@ jobs:
       - run: python scripts/check.py --out work/out
       - name: Build the regions
         run: python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
+      - name: Build the base map
+        run: python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src/basemap)" --out work/out
       - name: Package
         run: |
           mkdir work/release
           # The same bytes for the same tiles: sorted names, fixed times and owners, no name or time in the gzip header.
           tar --sort=name --mtime='2012-07-16 00:00Z' --owner=0 --group=0 --numeric-owner -C work/out -cf - ofm \
             | gzip -n -9 > work/release/ne2sr-ofm.tar.gz
-          cp work/out/ne2sr.pmtiles work/out/ne2sr.build.json work/out/ne-regions.pmtiles work/out/ne-regions.build.json work/release/
+          cp work/out/ne2sr.pmtiles work/out/ne2sr.build.json work/out/ne-regions.pmtiles work/out/ne-regions.build.json \
+            work/out/ne-basemap.pmtiles work/out/ne-basemap.build.json work/release/
           (cd work/release && sha256sum * > SHA256SUMS)
           ls -l work/release
       - name: Make the release
@@ -73,6 +78,8 @@ jobs:
             echo "Source: \`$(jq -r .ne2sr.url sources.json)\` (Natural Earth raster $(jq -r .ne2sr.version sources.json)), SHA-256 \`$(jq -r .ne2sr.sha256 sources.json)\`."
             echo
             echo "The names of the physical regions of Natural Earth as vector tiles, zooms 0 to 5 (\`ne-regions.pmtiles\`). Source: \`$(jq -r .regions.url sources.json)\` (Natural Earth $(jq -r .regions.version sources.json)), SHA-256 \`$(jq -r .regions.sha256 sources.json)\`."
+            echo
+            echo "A base map from the vector data of Natural Earth at 1:10m as vector tiles, zooms 0 to 7 (\`ne-basemap.pmtiles\`). Source: the GeoJSON files of \`$(jq -r .basemap.url sources.json)\` (Natural Earth $(jq -r .basemap.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256."
             echo
             echo '```'
             cat work/release/SHA256SUMS

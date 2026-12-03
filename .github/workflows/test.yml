@@ -1,4 +1,5 @@
-# Builds tiles of a small synthetic world (tests/test_pipeline.py) and an archive of a few regions (tests/test_regions.py),
+# Builds tiles of a small synthetic world (tests/test_pipeline.py), an archive of a few regions (tests/test_regions.py)
+# and of a few features of the base map (tests/test_basemap.py),
 # and checks them, on each push and pull request.
 name: Test
 on:
@@ -18,6 +19,6 @@ jobs:
           python-version: '3.13'
           cache: pip
       - run: pip install -r requirements.txt
-      # (scripts/regions.py makes its archive with tippecanoe.)
+      # (scripts/regions.py and scripts/basemap.py make their archives with tippecanoe.)
       - run: sudo apt-get update -q && sudo apt-get install -y -q tippecanoe
       - run: python -m unittest discover tests -v
