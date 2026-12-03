@@ -15,8 +15,8 @@ basins) as vector tiles:
 
 And a base map from the vector data of Natural Earth, for a map that needs no credit:
 
-- **`ne-basemap.pmtiles`**: the sea, lakes, rivers, glaciers, built-up areas, borders, roads, railways, airports, and
-  the names of continents, countries, states, cities, seas and lakes, as vector tiles of zooms 0 to 7. See
+- **`ne-basemap.pmtiles`**: the sea, lakes, rivers, glaciers, built-up areas, borders, roads, railways, airports,
+  peaks, and the names of continents, countries, states, cities, seas and lakes, as vector tiles of zooms 0 to 7. See
   [The base map](#the-base-map).
 
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
@@ -105,7 +105,7 @@ A style chooses the zoom of each name with a filter on `min_label`, as
 
 | | |
 |---|---|
-| Source | 23 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
+| Source | 24 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
 | Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. |
 | Size | About 29 MB; a tile is at most about 100 KB |
 
@@ -130,6 +130,7 @@ one), so `scripts/basemap.py` makes each zoom on its own, from the features of t
 | `place` | Continents (zooms 0 and 1), countries and states at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); the names |
 | `water_name` | Oceans, seas, gulfs, bays, straits and other waters (`ne_10m_geography_marine_polys`), and lakes, at the point of their name | `class`: `ocean`, `sea`, `gulf`, `bay`, `strait`, `sound`, `channel`, `lagoon`, `fjord`, `inlet` or `lake`; `rank` (the scalerank); `min_label`; the names |
 | `airport` | Airports (`ne_10m_airports`) | `class`: `major`, `minor`, `military` or `spaceport`; `iata`; `rank` (the scalerank); the names |
+| `peak` | The named mountains and passes (`ne_10m_geography_regions_elevation_points`), not the spot heights | `class`: `peak` or `pass`; `ele` (metres) and `ele_ft` (feet); `rank` (the scalerank); the names |
 
 The names are those of Natural Earth: `name`, in the Latin script and in the case of the other names (`Indian Ocean`
 where the source has `INDIAN OCEAN`), `name_en`, and `name:<language>` in the 25 languages of the region names.

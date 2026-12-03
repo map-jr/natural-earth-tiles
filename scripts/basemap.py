@@ -1,6 +1,6 @@
 """Make vector tiles of a base map from the vector data of Natural Earth at 1:10m: the sea and the lakes, rivers,
-glaciers, built-up areas, borders, roads, railways, airports, and the names of countries, states, cities, seas and
-lakes. Zooms 0 to 7; a map draws zoom 7 larger above it. All of it is in the public domain.
+glaciers, built-up areas, borders, roads, railways, airports, peaks, and the names of countries, states, cities, seas
+and lakes. Zooms 0 to 7; a map draws zoom 7 larger above it. All of it is in the public domain.
 
     python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src)" --out work/out
 
@@ -66,6 +66,7 @@ FILES = {
               'ne_10m_populated_places'],
     'water_name': ['ne_10m_geography_marine_polys', 'ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'],
     'airport': ['ne_10m_airports'],
+    'peak': ['ne_10m_geography_regions_elevation_points'],
 }
 
 
@@ -282,8 +283,26 @@ def airport(read):
         }, zoom(number(get(p, 'scalerank'), 9) - 1))
 
 
+# The kinds of point of elevation that are drawn, by the featurecla of Natural Earth: not the spot heights, plateaus,
+# depressions and capes, which have few names.
+PEAKS = {'mountain': 'peak', 'pass': 'pass'}
+
+
+def peak(read):
+    """The named mountains and passes, with their height in metres (`ele`) and in feet (`ele_ft`)."""
+    for f in read('ne_10m_geography_regions_elevation_points'):
+        p = f['properties']
+        cls, ele = PEAKS.get(get(p, 'featurecla')), number(get(p, 'elevation'))
+        if not cls or not get(p, 'name'):
+            continue
+        yield feature(f['geometry'], {
+            'class': cls, 'ele': int(ele) if ele else None, 'ele_ft': round(ele * 3.28084) if ele else None,
+            'rank': int(number(get(p, 'scalerank'), 9)), **names(p),
+        }, zoom(get(p, 'min_zoom'), MAXZOOM))
+
+
 LAYERS = {'water': water, 'land': land, 'landcover': landcover, 'waterway': waterway, 'boundary': boundary,
-          'transportation': transportation, 'place': place, 'water_name': water_name, 'airport': airport}
+          'transportation': transportation, 'place': place, 'water_name': water_name, 'airport': airport, 'peak': peak}
 
 
 def reader(folder: Path):

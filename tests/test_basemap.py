@@ -48,6 +48,8 @@ SOURCES = {
         point(-110, -80, NAME='McMurdo', FEATURECLA='Scientific station', SCALERANK=8, MIN_ZOOM=6),
     ],
     'ne_10m_geography_regions_polys': [f(SQUARE, FEATURECLA='Continent', NAME='EUROPE', NAME_EN='Europe')],
+    'ne_10m_geography_regions_elevation_points': [point(86.9, 28, name='Mount Everest', featurecla='mountain', elevation=8848, scalerank=1, min_zoom=4),
+                                                  point(0, 0, name=None, featurecla='spot elevation', elevation=100, min_zoom=7)],
     'ne_10m_geography_marine_polys': [f(SQUARE, featurecla='sea', name='Mediterranean Sea', min_label=2, scalerank=1),
                                       f(SQUARE, featurecla='reef', name='A Reef', min_label=7, scalerank=8)],
 }
@@ -87,6 +89,12 @@ class Layers(unittest.TestCase):
         self.assertEqual(france['geometry']['coordinates'], [2.5, 46.5])
         self.assertEqual((france['properties']['name:de'], france['properties']['min_label'], france['tippecanoe']['minzoom']), ('Frankreich', 1.7, 0))
         self.assertEqual((paris['properties']['capital'], paris['properties']['rank'], paris['properties']['name:ja']), (2, 0, 'パリ'))
+
+    def test_named_peaks_with_their_height(self):
+        out = list(basemap.peak(read))
+        self.assertEqual(len(out), 1)
+        self.assertEqual({k: out[0]['properties'][k] for k in ('class', 'name', 'ele', 'ele_ft')}, {'class': 'peak', 'name': 'Mount Everest', 'ele': 8848, 'ele_ft': 29029})
+        self.assertEqual(out[0]['tippecanoe']['minzoom'], 4)
 
     def test_the_names_of_seas_and_lakes(self):
         out = props(basemap.water_name(read))

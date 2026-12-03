@@ -51,6 +51,10 @@
         "sha256": "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
         "size": 1692635
       },
+      "ne_10m_geography_regions_elevation_points.geojson": {
+        "sha256": "f98a16867867146ec4146d6d4b18c823eeedb2825947de666116cf9a4e3f43cb",
+        "size": 862686
+      },
       "ne_10m_geography_regions_polys.geojson": {
         "sha256": "b7b26e50ea917d3696aec87f932def2bf5f890f5770e441d59c162c6f4c92a77",
         "size": 5583870
