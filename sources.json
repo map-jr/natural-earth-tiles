@@ -39,6 +39,14 @@
         "sha256": "1a1f30ccaaf4cc9c4bde34266f0b8cbb955d3a4cf254b756912255f2ec7c75b6",
         "size": 21092537
       },
+      "ne_10m_admin_2_counties_lakes.geojson": {
+        "sha256": "564c7ad2aa5f1865088bb57d3310d336ec947ba1582b754c98185b8917b28180",
+        "size": 8013383
+      },
+      "ne_10m_admin_2_label_points_details.geojson": {
+        "sha256": "cabfbc167a1652ddb4fdd25a28c54f1a82e559e2d5fa168313216760f591f3b8",
+        "size": 4608021
+      },
       "ne_10m_airports.geojson": {
         "sha256": "28892a892f670f1cf654c62253c6169fdc2504b92c956addb4ac8224f50cebe0",
         "size": 1217477

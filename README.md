@@ -16,7 +16,7 @@ basins) as vector tiles:
 And a base map from the vector data of Natural Earth, for a map that needs no credit:
 
 - **`ne-basemap.pmtiles`**: the sea, lakes, rivers, glaciers, built-up areas, borders, roads, railways, airports,
-  peaks, and the names of continents, countries, states, cities, seas and lakes, as vector tiles of zooms 0 to 7. See
+  peaks, and the names of continents, countries, states, counties (of the United States), cities, seas and lakes, as vector tiles of zooms 0 to 7. See
   [The base map](#the-base-map).
 
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
@@ -105,9 +105,9 @@ A style chooses the zoom of each name with a filter on `min_label`, as
 
 | | |
 |---|---|
-| Source | 24 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
+| Source | 26 files of Natural Earth 5.1.2 at 1:10m, from the GeoJSON of the tag `v5.1.2` of [natural-earth-vector](https://github.com/nvkelso/natural-earth-vector), each checked by its SHA-256 in `sources.json` (`basemap`) |
 | Tiles | Mapbox Vector Tiles, zooms 0 to 7, in the layers below. A map draws zoom 7 larger above it: Natural Earth at 1:10m has no more detail. |
-| Size | About 31 MB; a tile is at most about 110 KB |
+| Size | About 32 MB; a tile is at most about 110 KB |
 
 Each feature is in the tiles from the zoom where Natural Earth shows it (its `min_zoom`, as a whole zoom: 5.7 is in
 zoom 5), and every feature of a zoom is kept: none is dropped to make a tile smaller. The points of a name have that
@@ -131,12 +131,20 @@ one), so `scripts/basemap.py` makes each zoom on its own, from the features of t
 | `land` | The small islands (`ne_10m_minor_islands`), from zoom 6, which the polygon of the sea covers: a style draws them in the color of the land | `class`: `island` |
 | `landcover` | Glaciers, the ice shelves of Antarctica, playas and built-up areas | `class`: `ice`, `ice_shelf`, `playa` or `urban` |
 | `waterway` | Rivers and canals, of the world and the more detailed ones of Europe and North America, without the lines through the lakes | `class`: `river` or `canal`; `intermittent`: 1; `rank` (the scalerank: 0 to 12, 0 is the largest); `min_label`; the names |
-| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, and the borders of states and provinces (all but the lines that Natural Earth does not recognize) | `admin_level`: 2 or 4; `disputed`: 0 or 1 (of a country); `min_zoom` (of a state) |
+| `boundary` | The borders of countries on land, the lines of the areas that more than one country claims, the borders of states and provinces (all but the lines that Natural Earth does not recognize), and the borders of the counties of the United States (below) | `admin_level`: 2, 4 or 6 (a county); `disputed`: 0 or 1 (of a country); `min_zoom` (of a state or a county) |
 | `transportation` | Roads (`ne_10m_roads`), ferries and railways | `class`: `motorway` (an expressway), `primary` (a major highway), `secondary`, `minor`, `ferry` or `rail`; `network`, `ref` and `ref_length` (below); `toll`: 1; `min_zoom`; `rank` (of a railway) |
-| `place` | Continents (zooms 0 and 1), countries and states at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); the names |
+| `place` | Continents (zooms 0 and 1), countries, states and the counties of the United States at the point of their name, and cities, towns and capitals (not scientific stations or historic places) | `class`: `continent`, `country`, `state`, `county` or `city`; `rank` (the labelrank of a country or a state, the scalerank of a city: 0 is the largest); `min_label` (of a country or a state); `min_zoom` (of a city); `capital`: 2 (of a country) or 4 (of a state); `population`; `iso_a2` (of a country); `abbrev` and `country` (of a state); `state` (of a county: `WA`) and `country`; the names |
 | `water_name` | Oceans, seas, gulfs, bays, straits and other waters (`ne_10m_geography_marine_polys`), and lakes, at the point of their name | `class`: `ocean`, `sea`, `gulf`, `bay`, `strait`, `sound`, `channel`, `lagoon`, `fjord`, `inlet` or `lake`; `rank` (the scalerank); `min_label`; the names |
 | `airport` | Airports (`ne_10m_airports`) | `class`: `major`, `minor`, `military` or `spaceport`; `iata`; `rank` (the scalerank); the names |
 | `peak` | The named mountains and passes (`ne_10m_geography_regions_elevation_points`), not the spot heights | `class`: `peak` or `pass`; `ele` (metres) and `ele_ft` (feet); `rank` (the scalerank); the names |
+
+The admin-2 of Natural Earth is the counties of the United States (3,224, with the municipios of Puerto Rico), as
+polygons (`ne_10m_admin_2_counties_lakes`, without the lakes) and points of their names
+(`ne_10m_admin_2_label_points_details`). `scripts/basemap.py` makes the borders of counties from the polygons: an edge
+of two counties of one state is a border of counties, from the earlier zoom of the two. An edge of one county is a
+coast or the shore of a lake, and an edge of two states is in the borders of states, so neither is drawn twice. The
+borders are in the tiles from zoom 5 (their `min_zoom` is 6.5 or 6.6), and the names from zoom 6 (`min_label` 7) or 7
+(8).
 
 The names are those of Natural Earth: `name`, in the Latin script and in the case of the other names (`Indian Ocean`
 where the source has `INDIAN OCEAN`), `name_en`, and `name:<language>` in the 25 languages of the region names.

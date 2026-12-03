@@ -110,6 +110,31 @@ class Layers(unittest.TestCase):
         # (From the zoom before their own, for a style that shows them from there.)
         self.assertEqual([x['tippecanoe']['minzoom'] for x in basemap.boundary(read)][2:], [1, 1, 3, 1])
 
+    def test_the_borders_of_counties_within_a_state(self):
+        # (Counties A and B of one state and C of another, side by side: the edge of A and B is a border of counties,
+        # from the zoom before the earlier of the two; the edge of B and C is a border of states, and the others are
+        # coasts.)
+        def county(x, state, mz):
+            return f({'type': 'Polygon', 'coordinates': [[[x, 0], [x + 1, 0], [x + 1, 0.5], [x + 1, 1], [x, 1], [x, 0]]]},
+                     REGION=state, MIN_ZOOM=mz)
+        a, b, c = county(0, 'WA', 6.6), county(1, 'WA', 6.5), county(2, 'OR', 6.5)
+        b['geometry']['coordinates'][0] = [[1, 0], [2, 0], [2, 1], [1, 1], [1, 0.5], [1, 0]]
+        lines = list(basemap.county_lines([a, b, c]))
+        self.assertEqual(len(lines), 1)
+        line, mz = lines[0]
+        self.assertEqual((sorted(map(tuple, line)), mz), ([(1, 0), (1, 0.5), (1, 1)], 6.5))
+        out = list(basemap.boundary(lambda name: [a, b, c] if name == 'ne_10m_admin_2_counties_lakes' else []))
+        self.assertEqual([(x['properties'], x['tippecanoe']['minzoom']) for x in out], [({'admin_level': 6, 'min_zoom': 6.5}, 5)])
+
+    def test_the_names_of_counties(self):
+        source = {'ne_10m_admin_2_label_points_details': [point(0, 0, NAME='Whatcom', NAME_JA='ワットコム郡', REGION='WA', ADM0_A3='USA',
+                                                                MIN_LABEL=7, longitude=-121.7, latitude=48.8)]}
+        (out,) = basemap.place(lambda name: source.get(name, []))
+        self.assertEqual(out['geometry']['coordinates'], [-121.7, 48.8])
+        self.assertEqual({k: out['properties'][k] for k in ('class', 'name', 'name:ja', 'state', 'min_label')},
+                         {'class': 'county', 'name': 'Whatcom', 'name:ja': 'ワットコム郡', 'state': 'WA', 'min_label': 7})
+        self.assertEqual(out['tippecanoe']['minzoom'], 6)
+
     def test_places_have_their_names_and_zooms(self):
         out = list(basemap.place(read))
         europe, france, paris, haarlem = out

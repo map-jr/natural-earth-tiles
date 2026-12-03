@@ -1,6 +1,6 @@
 """Make vector tiles of a base map from the vector data of Natural Earth at 1:10m: the sea and the lakes, rivers,
-glaciers, built-up areas, borders, roads, railways, airports, peaks, and the names of countries, states, cities, seas
-and lakes. Zooms 0 to 7; a map draws zoom 7 larger above it. All of it is in the public domain.
+glaciers, built-up areas, borders (of countries, states and the counties of the United States), roads, railways,
+airports, peaks, and the names of countries, states, counties, cities, seas and lakes. Zooms 0 to 7; a map draws zoom 7 larger above it. All of it is in the public domain.
 
     python scripts/basemap.py --source "$(python scripts/fetch.py basemap work/src)" --out work/out
 
@@ -66,10 +66,10 @@ FILES = {
     'landcover': ['ne_10m_glaciated_areas', 'ne_10m_antarctic_ice_shelves_polys', 'ne_10m_playas', 'ne_10m_urban_areas'],
     'waterway': ['ne_10m_rivers_lake_centerlines', 'ne_10m_rivers_europe', 'ne_10m_rivers_north_america'],
     'boundary': ['ne_10m_admin_0_boundary_lines_land', 'ne_10m_admin_0_boundary_lines_disputed_areas',
-                 'ne_10m_admin_1_states_provinces_lines'],
+                 'ne_10m_admin_1_states_provinces_lines', 'ne_10m_admin_2_counties_lakes'],
     'transportation': ['ne_10m_roads', 'ne_10m_railroads'],
     'place': ['ne_10m_geography_regions_polys', 'ne_10m_admin_0_countries', 'ne_10m_admin_1_states_provinces',
-              'ne_10m_populated_places'],
+              'ne_10m_admin_2_label_points_details', 'ne_10m_populated_places'],
     'water_name': ['ne_10m_geography_marine_polys', 'ne_10m_lakes', 'ne_10m_lakes_europe', 'ne_10m_lakes_north_america'],
     'airport': ['ne_10m_airports'],
     'peak': ['ne_10m_geography_regions_elevation_points'],
@@ -217,6 +217,65 @@ def boundary(read):
         # (From the zoom before its own, as a name: a style shows the borders of states from the zoom it chooses.)
         mz = number(get(p, 'min_zoom'), MAXZOOM)
         yield feature(f['geometry'], {'admin_level': 4, 'min_zoom': whole(mz)}, zoom(mz - 1))
+    for coordinates, mz in county_lines(read('ne_10m_admin_2_counties_lakes')):
+        yield feature({'type': 'LineString', 'coordinates': coordinates}, {'admin_level': 6, 'min_zoom': whole(mz)}, zoom(mz - 1))
+
+
+def county_lines(counties):
+    """
+    The borders between the counties of a state, as lines, with the zoom of the earlier of the two counties: Natural
+    Earth has the counties of the United States (its only admin-2) as polygons, and no lines. An edge of two counties
+    of one state is a border of counties; an edge of one county is a coast or the shore of a lake, and an edge of two
+    states is a border of states, which `admin_level` 4 has. The counties of Natural Earth share their edges exactly,
+    so the edges are matched by their points. The edges are joined into lines, each of one zoom.
+    """
+    owners = {}
+    for f in counties:
+        p, g = f['properties'], f['geometry']
+        mz, state = number(get(p, 'min_zoom'), MAXZOOM), get(p, 'region')
+        for polygon in [g['coordinates']] if g['type'] == 'Polygon' else g['coordinates']:
+            for ring in polygon:
+                for a, b in zip(ring, ring[1:]):
+                    a, b = tuple(a[:2]), tuple(b[:2])
+                    if a != b:
+                        owners.setdefault((min(a, b), max(a, b)), []).append((state, mz))
+    edges = {}
+    for edge, o in owners.items():
+        if len(o) == 2 and o[0][0] == o[1][0]:
+            edges.setdefault(min(o[0][1], o[1][1]), []).append(edge)
+    for mz, group in sorted(edges.items()):
+        for line in chains(group):
+            yield [list(c) for c in line], mz
+
+
+def chains(edges):
+    """Join edges (pairs of points) into lines, which end where three or more edges meet, or at a loose end."""
+    at = {}
+    for i, (a, b) in enumerate(edges):
+        at.setdefault(a, []).append(i)
+        at.setdefault(b, []).append(i)
+    used = [False] * len(edges)
+
+    def walk(start, i):
+        line, here = [start], start
+        while True:
+            used[i] = True
+            a, b = edges[i]
+            here = b if here == a else a
+            line.append(here)
+            if len(at[here]) != 2:
+                return line
+            i = next((j for j in at[here] if not used[j]), None)
+            if i is None:
+                return line
+    for node in at:
+        if len(at[node]) != 2:
+            for i in at[node]:
+                if not used[i]:
+                    yield walk(node, i)
+    for i, (a, b) in enumerate(edges):  # (Rings, as an island of one state that has two counties.)
+        if not used[i]:
+            yield walk(a, i)
 
 
 def transportation(read):
@@ -275,6 +334,15 @@ def place(read):
         yield feature({'type': 'Point', 'coordinates': [round(x, 4), round(y, 4)]}, {
             'class': 'state', 'rank': int(number(get(p, 'labelrank'), 9)), 'min_label': whole(ml),
             'abbrev': get(p, 'abbrev'), 'country': get(p, 'adm0_a3'), **names(p),
+        }, zoom(ml - 1))
+    # (The counties of the United States, the only admin-2 of Natural Earth, from the zoom before their name.)
+    for f in read('ne_10m_admin_2_label_points_details'):
+        p = f['properties']
+        x, y, ml = number(get(p, 'longitude')), number(get(p, 'latitude')), number(get(p, 'min_label'), 8)
+        if x is None or y is None:
+            continue
+        yield feature({'type': 'Point', 'coordinates': [round(x, 4), round(y, 4)]}, {
+            'class': 'county', 'min_label': whole(ml), 'state': get(p, 'region'), 'country': get(p, 'adm0_a3'), **names(p),
         }, zoom(ml - 1))
     for f in read('ne_10m_populated_places'):
         p = f['properties']
