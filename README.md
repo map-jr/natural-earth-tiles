@@ -25,6 +25,14 @@ And the United States in more detail, from the Census Bureau, also in the public
   primary and secondary roads, in the layers of the base map, as vector tiles of zooms 7 to 10, for a map to draw from zoom 7 in place of those of
   the base map. See [The United States in detail](#the-united-states-in-detail).
 
+And NASA's pictures of the whole Earth by day and by night, for a globe. A map that shows them credits NASA:
+
+- **`blue-marble.pmtiles`**: Blue Marble Next Generation, July 2004, with topography and bathymetry: the Earth without
+  clouds, the sea blue with the shape of its floor, as WebP tiles of zooms 0 to 6.
+- **`black-marble.pmtiles`**: Black Marble 2016, the lights of the Earth at night, as WebP tiles of zooms 0 to 7.
+
+See [Blue Marble and Black Marble](#blue-marble-and-black-marble).
+
 The tiles of OpenFreeMap (`https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png`) have a column of
 transparent pixels at 180 degrees, at zooms 0, 1, 3 and 5, and a transparent last row at about 85° S at zooms 4 and 6.
 These tiles are made from the source again, and a check (`scripts/check.py`) stops a release that has such pixels.
@@ -44,6 +52,10 @@ The files of the latest release:
 | [`ne-basemap.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/ne-basemap.build.json) | The settings of the build of the base map, the number of features of each layer and the versions of the tools |
 | [`us-detail.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/us-detail.pmtiles) | The United States in detail as vector tiles |
 | [`us-detail.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/us-detail.build.json) | The settings of its build, the number of features of each layer and the versions of the tools |
+| [`blue-marble.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/blue-marble.pmtiles) | NASA's Blue Marble as WebP tiles |
+| [`blue-marble.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/blue-marble.build.json) | The settings of its build and the versions of the tools |
+| [`black-marble.pmtiles`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/black-marble.pmtiles) | NASA's Black Marble as WebP tiles |
+| [`black-marble.build.json`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/black-marble.build.json) | The settings of its build and the versions of the tools |
 | [`SHA256SUMS`](https://github.com/map-jr/natural-earth-tiles/releases/latest/download/SHA256SUMS) | The SHA-256 of each file |
 
 A release is a file to download, not a tile server: host the files where a map can read them (a bucket, a static web
@@ -219,6 +231,27 @@ times, for a while (it sends a page "Request Rejected" in their place): `fetch.p
 for about half an hour, and the workflow **Release** keeps the files it has in its cache, so that a run that stopped
 on them can be run again.
 
+## Blue Marble and Black Marble
+
+| | `blue-marble.pmtiles` | `black-marble.pmtiles` |
+|---|---|---|
+| What | The Earth by day without clouds, July 2004, with the relief of the land and the floor of the sea | The lights of the Earth at night, 2016, in color |
+| Source | [Blue Marble Next Generation with topography and bathymetry](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/) of NASA Earth Observatory, July (`world.topo.bathy.200407.3x21600x10800_geo.tif`, 21,600 x 10,800 pixels, about 1.85 km per pixel at the equator) | [Black Marble 2016](https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/) of NASA Earth Observatory, in color, at 500 m: eight GeoTIFFs of 21,600 x 21,600 pixels (`BlackMarble_2016_A1_geo.tif` to `D2`), 86,400 x 43,200 pixels together |
+| Zooms | 0 to 6: 5,461 tiles | 0 to 7: 21,845 tiles |
+| Tiles | 512 x 512 pixels, lossy WebP of quality 70, as those of `ne2sr.pmtiles` | The same |
+| Size | About 29 MB | About 44 MB |
+| Credit | `<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA</a>`, in the `attribution` of the metadata | `<a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">NASA</a>` |
+
+Each source is checked by its SHA-256 in `sources.json` (`bluemarble`, `blackmarble`). The tiles are made by
+`build.py`, as those of Natural Earth are: a warp of the highest zoom with cubic resampling and the 2 x 2 average for
+each lower zoom. At 512 pixels a tile of zoom 6 has about 1.2 km per pixel at the equator, and a tile of zoom 7 about
+0.6 km: each highest zoom is the first that is as fine as its source, so a higher one would add no detail. There are no
+PNG tiles of these: a release has them as PMTiles only.
+
+The credit is the one that NASA asks for: its [guidelines for images and media](https://www.nasa.gov/nasa-brand-center/images-and-media/)
+say that NASA content is generally not subject to copyright in the United States, and that NASA should be acknowledged as
+the source of the material. A map must not use the insignia of NASA, or suggest that NASA endorses it.
+
 ## Use
 
 ### MapLibre GL JS with PMTiles
@@ -289,6 +322,28 @@ For the United States in detail, after the base map (about 1.6 GB to download, t
 python scripts/usdetail.py --source "$(python scripts/fetch.py usdetail work/src/usdetail)" --basemap work/src/basemap --out work/out
 ```
 
+For Blue Marble (256 MB to download, then about 1.5 minutes on 4 cores) and Black Marble (2.4 GB to download, then
+about 10 minutes on 4 cores), as the workflow **Release** builds them. They go to `work/nasa`, apart from
+`work/out/ofm`, which is the content of `ne2sr-ofm.tar.gz`:
+
+```bash
+python scripts/build.py --source "$(python scripts/fetch.py bluemarble work/src/bluemarble)" --out work/nasa \
+  --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png \
+  --description "NASA's Blue Marble Next Generation with topography and bathymetry, July 2004, from NASA Earth Observatory. Tiles of 512 pixels." \
+  --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA</a>'
+```
+
+```bash
+python scripts/build.py --source "$(python scripts/fetch.py blackmarble work/src/blackmarble)"/*.tif --out work/nasa \
+  --name black-marble --title 'Black Marble 2016' --maxzoom 7 --no-png \
+  --description "NASA's Black Marble 2016, the Earth at night, from NASA Earth Observatory. Tiles of 512 pixels." \
+  --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">NASA</a>'
+```
+
+```bash
+python scripts/check.py --out work/nasa --name blue-marble --ext webp
+```
+
 `fetch.py` downloads the zip of Natural Earth, stops when its SHA-256 is not the one in `sources.json`, and unzips the
 GeoTIFF (for the regions, it downloads the GeoJSON; for the base map, each GeoJSON file into the folder). `build.py` writes `work/out/ofm/ne2sr/`, `ne2sr.pmtiles` and `ne2sr.build.json`; it takes about 25 minutes
 on 4 cores, most of it in encoding the tiles. `check.py` checks every tile: each is there, is 512 x 512 pixels and
@@ -311,8 +366,10 @@ python -m unittest discover tests -v
 
 The source spans -180 to 180 degrees. Before the warp, `build.py` adds 16 columns from each side of the source to the
 other side, so the resampling at 180 degrees reads the pixels that are really there and not only one side. A band of
-255 is warped with the image, and the build stops when any pixel of zoom 6 is not covered by the source. The lower
-zooms are made from zoom 6 over the whole world at once, so they have no edges of their own.
+255 is warped with the image, and the build stops when any pixel of zoom 6 is not covered by the source. Each pixel of
+a lower zoom is the average of 2 x 2 pixels of the zoom above, which are whole rows of the world, so the lower zooms have
+no edges of their own. A source in several pieces (Black Marble) is joined in a GDAL VRT first, and the 16 columns come
+from the pieces at the other side.
 
 The source itself is not seamless at 180 degrees: its two sides differ at about 72° N, 10° to 20° S (around Fiji,
 where the land east of 180 degrees is in coarse blocks) and 83° S. The tiles keep those differences, as the tiles of
@@ -320,11 +377,37 @@ OpenFreeMap do.
 
 ## Release
 
-Run the workflow **Release** from the Actions tab, on `main`, with a version such as `1.0.0`. It tests, downloads the
-sources, builds the raster tiles, the region names and the base map, checks, and makes the release `v<version>` with the files
-above. Two builds of the archive of the regions from the same source were not the same bytes, so a site that copies
-it checks it by the `SHA256SUMS` of its release. A new version is for a new source, a
-change of the tiles, or a fix.
+Run the workflow **Release** from the Actions tab, on `main`, with a version such as `1.0.0`. It tests, builds the
+assets that need it, checks them, and makes the release `v<version>` with all of the files above. Two builds of the
+archive of the regions from the same source were not the same bytes, so a site that copies it checks it by the
+`SHA256SUMS` of its release. A new version is for a new source, a change of the tiles, or a fix.
+
+A release builds only the assets that changed. `scripts/plan.py` compares each asset with the previous release: it is
+built again when one of its scripts, its entries of `sources.json` or `requirements.txt` changed, or when the previous
+release does not have its files. Every other asset is copied from the previous release, and its files are checked
+against the `SHA256SUMS` of that release, so that each release has every file and the links to
+`releases/latest/download/` keep working. The step **Plan** of the run says, for each asset, whether it is built and
+why, and the notes of the release say which files are the same as in the previous release.
+
+| Asset | Its files | Built again when one of these changed |
+|---|---|---|
+| `ne2sr` | `ne2sr.pmtiles`, `ne2sr-ofm.tar.gz`, `ne2sr.build.json` | `scripts/build.py`, `sources.json` `ne2sr` |
+| `regions` | `ne-regions.pmtiles`, `ne-regions.build.json` | `scripts/regions.py`, `sources.json` `regions` |
+| `basemap` | `ne-basemap.pmtiles`, `ne-basemap.build.json` | `scripts/basemap.py`, `sources.json` `basemap` and `lsib` |
+| `usdetail` | `us-detail.pmtiles`, `us-detail.build.json` | `scripts/usdetail.py`, `scripts/basemap.py`, `sources.json` `usdetail`, `basemap` and `lsib` |
+| `bluemarble` | `blue-marble.pmtiles`, `blue-marble.build.json` | `scripts/build.py`, `sources.json` `bluemarble` |
+| `blackmarble` | `black-marble.pmtiles`, `black-marble.build.json` | `scripts/build.py`, `sources.json` `blackmarble` |
+
+`requirements.txt` is an input of every asset. Two inputs of the workflow change the plan, each a list of assets
+separated by spaces or commas:
+
+- **rebuild**: assets to build although their inputs did not change, or `all`. Name an asset here after a change of the
+  arguments of its build in `.github/workflows/release.yml`, which the plan does not see, or after an update of
+  tippecanoe, which is not pinned.
+- **reuse**: assets to copy although their inputs changed. Use it only when the change keeps their files the same:
+  build the asset with the old and the new script and compare the files first.
+
+A run in which no asset needs a build stops, as its release would be the same as the previous one.
 
 Natural Earth has not changed its rasters in years, so the tiles are not built on a schedule. The workflow **Check
 source** runs once a month: it downloads the sources and fails when the SHA-256 of one is no longer the one in
@@ -335,5 +418,9 @@ source** runs once a month: it downloads the sources and fails when the SHA-256 
 The code is under the MIT license ([LICENSE](LICENSE)). Natural Earth is in the public domain, and so are the tiles.
 The files of the Census Bureau and the LSIB of the Department of State are works of the United States government, in
 the public domain too.
-A map needs no credit for them, so the PMTiles archives have no `attribution` in their metadata, and a map that reads
-them shows none.
+A map needs no credit for them, so the PMTiles archives of Natural Earth and the Census have no `attribution` in their
+metadata, and a map that reads them shows none.
+
+Blue Marble and Black Marble are NASA's. NASA content is generally not subject to copyright in the United States, and
+NASA asks to be credited as its source, so `blue-marble.pmtiles` and `black-marble.pmtiles` have the `attribution`
+`NASA`, with a link to the page of the source, and a map that reads them shows it.
