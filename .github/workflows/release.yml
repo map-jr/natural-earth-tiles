@@ -154,7 +154,7 @@ jobs:
         if: steps.plan.outputs.bluemarble == 'true'
         run: |
           python scripts/build.py --source "$(python scripts/fetch.py bluemarble work/src/bluemarble)" --out work/nasa \
-            --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png \
+            --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png --pole-feather 84 \
             --description "NASA's Blue Marble Next Generation with topography and bathymetry, $(jq -r .bluemarble.version sources.json), from NASA Earth Observatory. Tiles of 512 pixels." \
             --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA</a>'
           python scripts/check.py --out work/nasa --name blue-marble --ext webp

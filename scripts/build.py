@@ -30,6 +30,11 @@ those of OpenFreeMap.
 The highest zoom is warped from the source (cubic). Each lower zoom is the average of 2 x 2 pixels of the zoom above,
 over the whole world, so a tile at a lower zoom is the same as the four tiles under it, without seams. A lower zoom is
 written one row of tiles at a time, as soon as the rows of the highest zoom above that row are warped.
+
+The poles: Web Mercator ends at 85.05 degrees, and a globe (MapLibre GL JS, Map Jr. GL) draws the cap past it by
+stretching each pixel of the outermost row of tiles to the pole. A row that varies, as the shaded floor of the Arctic
+Ocean in Blue Marble does, becomes the spokes of a wheel. --pole-feather 84 blends the rows past 84 degrees, north and
+south, into the average color of the outermost row (smoothstep), so the cap has one color.
 """
 
 import argparse
@@ -72,6 +77,8 @@ def parse_args(argv=None):
     p.add_argument('--webp-quality', type=int, default=70)
     p.add_argument('--lossless-png', action='store_true', help='PNG tiles of the warp itself, not of the WebP tiles')
     p.add_argument('--no-png', action='store_true', help='WebP tiles only, for a tile set that is published as PMTiles only')
+    p.add_argument('--pole-feather', type=float, metavar='DEGREES',
+                   help='blend the rows nearer a pole than this latitude into one color, the average of the outermost row')
     p.add_argument('--workers', type=int, default=os.cpu_count())
     return p.parse_args(argv)
 
@@ -159,6 +166,38 @@ def source_vrt(paths: list[str], pad: int, folder: Path) -> Path:
     return vrt
 
 
+def pole_colors(src, size: int, res: float, workers: int) -> tuple[np.ndarray, np.ndarray]:
+    """The average color of the top row and of the bottom row of the highest zoom, as warped."""
+    colors = []
+    for row in (0, size - 1):
+        dst = np.zeros((3, 1, size), dtype=np.uint8)
+        reproject(source=rasterio.band(src, [1, 2, 3]), destination=dst,
+                  dst_transform=from_origin(-EXTENT, EXTENT - row * res, res, res), dst_crs='EPSG:3857',
+                  resampling=Resampling.cubic, num_threads=workers)
+        colors.append(dst[:, 0].mean(axis=1))
+    return colors[0], colors[1]
+
+
+def row_latitude(row: float, size: int) -> float:
+    """The latitude of the center of a row of pixels of a world `size` pixels high."""
+    return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (row + 0.5) / size))))
+
+
+def feather(image: np.ndarray, row0: int, size: int, start: float, north: np.ndarray, south: np.ndarray) -> np.ndarray:
+    """Blend the rows of `image` (rows row0 on of the highest zoom) nearer a pole than `start` degrees into the color of
+    that pole, so that the outermost row is that color alone: a globe draws the cap past 85.05 degrees by stretching
+    each pixel of that row to the pole, which turns a varied row into the spokes of a wheel."""
+    edge = row_latitude(0, size)
+    lat = np.array([row_latitude(row0 + i, size) for i in range(image.shape[0])])
+    t = np.clip((np.abs(lat) - start) / (edge - start), 0, 1)
+    if not t.any():
+        return image
+    t = t * t * (3 - 2 * t)
+    color = np.where((lat > 0)[:, None], north, south)[:, None, :]
+    out = image * (1 - t[:, None, None]) + color * t[:, None, None]
+    return np.rint(out).astype(np.uint8)
+
+
 def halve(a: np.ndarray) -> np.ndarray:
     """(h, w, 3) -> (h/2, w/2, 3): the rounded average of each 2 x 2 pixels."""
     s = a.astype(np.uint16)
@@ -217,6 +256,10 @@ def build(args) -> None:
             ProcessPoolExecutor(max_workers=args.workers) as pool:
         print(f'Reading {", ".join(args.source)}', file=sys.stderr)
         with rasterio.open(source_vrt(args.source, args.pad, Path(tmp))) as src:
+            if args.pole_feather is not None:
+                north, south = pole_colors(src, size, res, args.workers)
+                print(f'  poles from {args.pole_feather} degrees: north {north.round().astype(int).tolist()}, '
+                      f'south {south.round().astype(int).tolist()}', file=sys.stderr)
             for row0 in range(0, size, band_rows):
                 dst = np.zeros((4, band_rows, size), dtype=np.uint8)
                 reproject(
@@ -232,6 +275,8 @@ def build(args) -> None:
                     sys.exit(f'Rows {row0} to {row0 + band_rows} of zoom {args.maxzoom}: {uncovered} pixels are not covered by the source')
 
                 image = np.ascontiguousarray(np.moveaxis(dst[:3], 0, -1))
+                if args.pole_feather is not None:
+                    image = feather(image, row0, size, args.pole_feather, north, south)
                 write_tiles(pool, folder, args.maxzoom, row0 // ts, image, args)
 
                 z, r = args.maxzoom, row0
@@ -260,6 +305,8 @@ def build(args) -> None:
                 'webp_quality': args.webp_quality,
                 'png': 'none' if args.no_png else 'lossless' if args.lossless_png else 'the WebP tiles decoded',
                 **({'attribution': args.attribution} if args.attribution else {}),
+                **({'pole_feather': f'the rows past {args.pole_feather} degrees blend into the average of the outermost row'}
+                   if args.pole_feather is not None else {}),
                 'tools': {
                     'rasterio': rasterio.__version__,
                     'gdal': rasterio.__gdal_version__,

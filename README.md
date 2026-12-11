@@ -248,6 +248,12 @@ each lower zoom. At 512 pixels a tile of zoom 6 has about 1.2 km per pixel at th
 0.6 km: each highest zoom is the first that is as fine as its source, so a higher one would add no detail. There are no
 PNG tiles of these: a release has them as PMTiles only.
 
+The rows of Blue Marble past 84 degrees, north and south, blend into the average color of the outermost row
+(`--pole-feather 84`). A globe in MapLibre GL JS or Map Jr. GL draws the cap past 85.05 degrees by stretching each
+pixel of that row to the pole, and the shaded floor of the Arctic Ocean turned into the spokes of a wheel there. The
+northernmost land is at 83.7 degrees, so no land is blended (from 80 degrees the north of Greenland faded to the sea). Black
+Marble needs no blend: its outermost rows are dark and almost one color.
+
 The credit is the one that NASA asks for: its [guidelines for images and media](https://www.nasa.gov/nasa-brand-center/images-and-media/)
 say that NASA content is generally not subject to copyright in the United States, and that NASA should be acknowledged as
 the source of the material. A map must not use the insignia of NASA, or suggest that NASA endorses it.
@@ -328,7 +334,7 @@ about 10 minutes on 4 cores), as the workflow **Release** builds them. They go t
 
 ```bash
 python scripts/build.py --source "$(python scripts/fetch.py bluemarble work/src/bluemarble)" --out work/nasa \
-  --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png \
+  --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png --pole-feather 84 \
   --description "NASA's Blue Marble Next Generation with topography and bathymetry, July 2004, from NASA Earth Observatory. Tiles of 512 pixels." \
   --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA</a>'
 ```
