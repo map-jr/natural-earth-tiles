@@ -34,6 +34,24 @@ def world(path: Path) -> None:
         dst.write(bands)
 
 
+def split(path: Path, folder: Path) -> list[Path]:
+    """The image cut into four GeoTIFFs of a quarter of the world each."""
+    with rasterio.open(path) as src:
+        data = src.read()
+    height, width = data.shape[1:]
+    pieces = []
+    for row in range(2):
+        for col in range(2):
+            piece = folder / f'piece-{row}{col}.tif'
+            with rasterio.open(
+                piece, 'w', driver='GTiff', width=width // 2, height=height // 2, count=3, dtype='uint8', crs='EPSG:4326',
+                transform=from_origin(-180 + 180 * col, 90 - 90 * row, 360 / width, 180 / height),
+            ) as dst:
+                dst.write(data[:, row * height // 2 : (row + 1) * height // 2, col * width // 2 : (col + 1) * width // 2])
+            pieces.append(piece)
+    return pieces
+
+
 def run(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True)
 
@@ -97,6 +115,49 @@ class Pipeline(unittest.TestCase):
                 across = np.abs(last[:, -1] - first[:, 0]).mean()
                 beside = max(np.abs(last[:, -1] - last[:, -2]).mean(), np.abs(first[:, 1] - first[:, 0]).mean())
                 self.assertLess(across, 2 * beside + 1, f'zoom {z}, row {y}')
+
+    def test_pieces_make_the_same_tiles(self):
+        # The world cut into four pieces (as NASA's Black Marble is cut into eight): the tiles are those of the whole.
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            pieces = split(self.dir / 'world.tif', tmp)
+            result = run('scripts/build.py', '--source', *map(str, pieces), '--out', str(tmp / 'out'),
+                         '--maxzoom', '2', '--tile-size', '256', '--workers', '2')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for z in range(3):
+                for x in range(1 << z):
+                    for y in range(1 << z):
+                        for ext in ('webp', 'png'):
+                            tile = Path('ofm/ne2sr') / str(z) / str(x) / f'{y}.{ext}'
+                            self.assertEqual((tmp / 'out' / tile).read_bytes(), (self.out / tile).read_bytes(), tile)
+
+    def test_pieces_with_a_gap_or_an_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            pieces = split(self.dir / 'world.tif', tmp)
+            for given, message in ((pieces[:3], 'the pieces cover'), ([*pieces, pieces[0]], 'overlap')):
+                result = run('scripts/build.py', '--source', *map(str, given), '--out', str(tmp / 'out'),
+                             '--maxzoom', '1', '--tile-size', '256', '--workers', '2')
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+
+    def test_webp_only_with_a_credit(self):
+        # The tile sets of NASA: WebP in a PMTiles archive, with the credit that a map shows.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            credit = '<a href="https://science.nasa.gov/">NASA</a>'
+            result = run('scripts/build.py', '--source', str(self.dir / 'world.tif'), '--out', str(out), '--name', 'night',
+                         '--maxzoom', '1', '--tile-size', '256', '--workers', '2', '--no-png', '--attribution', credit,
+                         '--description', 'A test.')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(list((out / 'ofm/night').rglob('*.png')), [])
+            result = run('scripts/check.py', '--out', str(out), '--name', 'night', '--tile-size', '256', '--ext', 'webp')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            from pmtiles.reader import MmapSource, Reader
+            with open(out / 'night.pmtiles', 'rb') as f:
+                metadata = Reader(MmapSource(f)).metadata()
+            self.assertEqual(metadata['attribution'], credit)
+            self.assertEqual(metadata['description'], 'A test.')
 
     def test_check_finds_a_clear_column(self):
         # A tile with a transparent last column, as in the tiles of OpenFreeMap: the check must fail.
