@@ -13246,5 +13246,51 @@
     "sha256": "1eb5af7e80fce60e48d27eba80ae81fd2b25c9cf59f4f4e2efc89c06ad57490a",
     "size": 124239650,
     "version": "11.4 (24 February 2025)"
+  },
+  "bluemarble": {
+    "title": "Blue Marble Next Generation with topography and bathymetry, July (NASA Earth Observatory)",
+    "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x21600x10800_geo.tif",
+    "sha256": "612b3a5e40b0ebfc4627170351da4466b9303210dc051f640eab133d7320cbb2",
+    "size": 255799706,
+    "version": "July 2004"
+  },
+  "blackmarble": {
+    "title": "Black Marble 2016, color (NASA Earth Observatory)",
+    "url": "https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144898/",
+    "version": "2016",
+    "files": {
+      "BlackMarble_2016_A1_geo.tif": {
+        "sha256": "5fdf5ed5b54efe4ab26a89c32d3b76823868f56fab7e31f442a626b44a8285f3",
+        "size": 321170093
+      },
+      "BlackMarble_2016_A2_geo.tif": {
+        "sha256": "55b5b0e035c66566c190b780b58fd4a3676c02c7297bb4b33d5b4f3fc6ec9474",
+        "size": 171407332
+      },
+      "BlackMarble_2016_B1_geo.tif": {
+        "sha256": "64cf02bc6f90a583ea6695167ab4b24084f82d80266eee3cadfec75b65eff3ec",
+        "size": 310401888
+      },
+      "BlackMarble_2016_B2_geo.tif": {
+        "sha256": "4db1112fe6c959f2789256ca176e137f6678a8a83fc4ab61359da86f0f4fdfd5",
+        "size": 270956469
+      },
+      "BlackMarble_2016_C1_geo.tif": {
+        "sha256": "ab4114432971c19ff079c656a31997ec159572657db605028dc5b6b65d3c9ac6",
+        "size": 503603258
+      },
+      "BlackMarble_2016_C2_geo.tif": {
+        "sha256": "9942b433d60ec1578c47ff1eb5eae16f52c194cc6a9b70f467a4d0a6e5ba58f9",
+        "size": 230172417
+      },
+      "BlackMarble_2016_D1_geo.tif": {
+        "sha256": "7e07f7d7de87e80feb76acfd607a3939ad6e927c7a7cf79a25f175b7269fb7f5",
+        "size": 387774688
+      },
+      "BlackMarble_2016_D2_geo.tif": {
+        "sha256": "0f6f770a37a066bf934ca0cec334f46526a86db0cf06de7e51c8a9f847da4146",
+        "size": 237917468
+      }
+    }
   }
 }

@@ -1,5 +1,6 @@
 # Once a month, downloads the sources (the raster, the regions and the files of the base map of Natural Earth, the
-# borders of the LSIB, and the files of the Census Bureau of the United States in detail) and compares their SHA-256 with sources.json. The run
+# borders of the LSIB, the files of the Census Bureau of the United States in detail, and NASA's Blue Marble and Black
+# Marble) and compares their SHA-256 with sources.json. The run
 # fails when a source has changed a file: then check the new file, update sources.json and make a new release.
 name: Check source
 on:
@@ -22,3 +23,5 @@ jobs:
       - run: python scripts/fetch.py basemap "$RUNNER_TEMP/src/basemap"
       - run: python scripts/fetch.py lsib "$RUNNER_TEMP/src/basemap"
       - run: python scripts/fetch.py usdetail "$RUNNER_TEMP/src/usdetail"
+      - run: python scripts/fetch.py bluemarble "$RUNNER_TEMP/src/bluemarble"
+      - run: python scripts/fetch.py blackmarble "$RUNNER_TEMP/src/blackmarble"

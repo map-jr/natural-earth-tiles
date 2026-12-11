@@ -1,13 +1,18 @@
-"""Make raster tiles of a Natural Earth raster: Web Mercator, a full pyramid from zoom 0 to --maxzoom.
+"""Make raster tiles of a raster of the whole world: Web Mercator, a full pyramid from zoom 0 to --maxzoom.
 
     python scripts/build.py --source work/src/NE2_HR_LC_SR_W_DR.tif --out work/out
+    python scripts/build.py --source work/src/blackmarble/*.tif --out work/out --name black-marble --maxzoom 7 --no-png
 
 Writes, under --out:
 
     ofm/<name>/{z}/{x}/{y}.webp   lossy WebP, in the layout of the natural_earth asset of OpenFreeMap
-    ofm/<name>/{z}/{x}/{y}.png    the WebP tiles decoded, as PNG
+    ofm/<name>/{z}/{x}/{y}.png    the WebP tiles decoded, as PNG (not with --no-png)
     <name>.pmtiles                the WebP tiles as one PMTiles archive
     <name>.build.json             the settings and the versions of the tools
+
+The source is one GeoTIFF in EPSG:4326 from -180 to 180, or several that tile the world between them (the eight pieces
+of NASA's Black Marble): the build joins them in a GDAL VRT and reads them as one image. The source is read in windows
+while it is warped, not as a whole, so a source of 86,400 x 43,200 pixels needs no more memory than a small one.
 
 How the edge of the world is kept whole: the source is an image in longitude and latitude from -180 to 180. A warp to
 Web Mercator that reads it as it is has nothing to read past +-180: the resampling kernel at the edge sees only one
@@ -23,7 +28,8 @@ itself, without the WebP step. WebP quality 70 gives tiles of about the size of
 those of OpenFreeMap.
 
 The highest zoom is warped from the source (cubic). Each lower zoom is the average of 2 x 2 pixels of the zoom above,
-over the whole world, so a tile at a lower zoom is the same as the four tiles under it, without seams.
+over the whole world, so a tile at a lower zoom is the same as the four tiles under it, without seams. A lower zoom is
+written one row of tiles at a time, as soon as the rows of the highest zoom above that row are warped.
 """
 
 import argparse
@@ -32,8 +38,10 @@ import json
 import math
 import os
 import sys
+import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 import numpy as np
 import oxipng
@@ -50,43 +58,105 @@ MAX_LAT = math.degrees(math.atan(math.sinh(math.pi)))
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--source', required=True, help='GeoTIFF in EPSG:4326 that covers the whole world')
+    p.add_argument('--source', required=True, nargs='+',
+                   help='GeoTIFF in EPSG:4326 that covers the whole world, or several that tile it between them')
     p.add_argument('--out', required=True, help='output folder')
     p.add_argument('--name', default='ne2sr', help='name of the tile set (default: ne2sr)')
     p.add_argument('--title', default='Natural Earth II with Shaded Relief')
+    p.add_argument('--description', help='the description of the PMTiles archive (default: one for Natural Earth)')
+    p.add_argument('--attribution', help='the credit that a map shows, as HTML, in the metadata of the PMTiles archive '
+                   '(default: none, as Natural Earth is in the public domain)')
     p.add_argument('--maxzoom', type=int, default=6)
     p.add_argument('--tile-size', type=int, default=512)
     p.add_argument('--pad', type=int, default=16, help='columns of the source wrapped around each side')
     p.add_argument('--webp-quality', type=int, default=70)
     p.add_argument('--lossless-png', action='store_true', help='PNG tiles of the warp itself, not of the WebP tiles')
+    p.add_argument('--no-png', action='store_true', help='WebP tiles only, for a tile set that is published as PMTiles only')
     p.add_argument('--workers', type=int, default=os.cpu_count())
     return p.parse_args(argv)
 
 
-def read_source(path: str, pad: int):
-    """The source as (4, height, width + 2 * pad): RGB and a band of 255, wrapped by `pad` columns on each side."""
-    with rasterio.open(path) as src:
-        if src.count < 3:
-            sys.exit(f'{path}: {src.count} bands; an RGB image is needed')
-        if src.crs is None or src.crs.to_epsg() != 4326:
-            sys.exit(f'{path}: the CRS is {src.crs}; EPSG:4326 is needed')
-        b = src.bounds
-        if abs(b.left + 180) > 1e-6 or abs(b.right - 180) > 1e-6:
-            sys.exit(f'{path}: spans {b.left} to {b.right}; -180 to 180 is needed')
-        rgb = src.read([1, 2, 3])
-        height, width = src.height, src.width
-        top, bottom = b.top, b.bottom
+def source_vrt(paths: list[str], pad: int, folder: Path) -> Path:
+    """A GDAL VRT of the source, the pieces joined, with `pad` columns of the other side of the world on each side and a
+    fourth band of 255 wherever there is a pixel of the source. Stops when the pieces are not RGB in EPSG:4326, differ in
+    their pixel size, or do not cover -180 to 180 without a gap or an overlap."""
+    pieces = []
+    for path in paths:
+        with rasterio.open(path) as src:
+            if src.count < 3:
+                sys.exit(f'{path}: {src.count} bands; an RGB image is needed')
+            if src.crs is None or src.crs.to_epsg() != 4326:
+                sys.exit(f'{path}: the CRS is {src.crs}; EPSG:4326 is needed')
+            pieces.append((str(Path(path).resolve()), src.width, src.height, src.bounds))
 
-    # The GeoTIFFs of Natural Earth round the pixel size (0.01666666666667): use the exact size of a whole world.
-    res_x = 360 / width
-    res_y = (top - bottom) / height
-    data = np.empty((4, height, width + 2 * pad), dtype=np.uint8)
-    data[:3, :, pad : pad + width] = rgb
-    data[:3, :, :pad] = rgb[:, :, width - pad :]
-    data[:3, :, pad + width :] = rgb[:, :, :pad]
-    data[3] = 255
-    transform = from_origin(-180 - pad * res_x, top, res_x, res_y)
-    return data, transform
+    left = min(b.left for _, _, _, b in pieces)
+    right = max(b.right for _, _, _, b in pieces)
+    top = max(b.top for _, _, _, b in pieces)
+    bottom = min(b.bottom for _, _, _, b in pieces)
+    # The pixel size of the first piece. The GeoTIFFs of Natural Earth round it (0.01666666666667), and the edges of
+    # those of NASA can be a millionth of a degree off: the edges must be within half a pixel of a whole world, and the
+    # build uses the exact pixel size of a whole world.
+    _, width0, height0, b0 = pieces[0]
+    res_x0, res_y0 = (b0.right - b0.left) / width0, (b0.top - b0.bottom) / height0
+    if abs(left + 180) > res_x0 / 2 or abs(right - 180) > res_x0 / 2:
+        sys.exit(f'{", ".join(paths)}: spans {left} to {right}; -180 to 180 is needed')
+    width = round(360 / res_x0)
+    height = round((top - bottom) / res_y0)
+    res_x, res_y = 360 / width, (top - bottom) / height
+
+    # Where each piece goes, in pixels of the whole: its edges must fall on the grid of the first piece.
+    placed = []
+    for path, w, h, b in pieces:
+        col, row = (b.left + 180) / res_x, (top - b.top) / res_y
+        if abs(col - round(col)) > 0.5 or abs(row - round(row)) > 0.5 or abs((b.right - b.left) / w - res_x0) > res_x0 * 1e-6:
+            sys.exit(f'{path}: its pixels are not on the grid of {pieces[0][0]}')
+        placed.append((path, round(col), round(row), w, h))
+    if len(placed) > 1:
+        # (Not with a mask of the world, which would be 3.7 GB for 86,400 x 43,200 pixels: the pieces are compared two
+        # by two, and their areas add up to the world.)
+        area = sum(w * h for _, _, _, w, h in placed)
+        for i, (p1, c1, r1, w1, h1) in enumerate(placed):
+            if c1 < 0 or r1 < 0 or c1 + w1 > width or r1 + h1 > height:
+                sys.exit(f'{p1}: outside of the world')
+            for p2, c2, r2, w2, h2 in placed[i + 1 :]:
+                if c1 < c2 + w2 and c2 < c1 + w1 and r1 < r2 + h2 and r2 < r1 + h1:
+                    sys.exit(f'{p1} and {p2} overlap')
+        if area != width * height:
+            sys.exit(f'{", ".join(paths)}: the pieces cover {area} pixels of the {width * height} of the world')
+
+    # Each rectangle of a piece, and where it goes in the VRT: the piece itself, then the columns of the other side of
+    # the world that pad it (the last `pad` columns at the left, the first `pad` at the right).
+    rects = []
+    for path, col, row, w, h in placed:
+        rects.append((path, 0, 0, w, h, pad + col, row))
+        lo = max(col, width - pad)
+        if lo < col + w:
+            rects.append((path, lo - col, 0, col + w - lo, h, lo - (width - pad), row))
+        hi = min(col + w, pad)
+        if col < hi:
+            rects.append((path, 0, 0, hi - col, h, pad + width + col, row))
+
+    def sources(band: int, alpha: bool) -> str:
+        kind = 'ComplexSource' if alpha else 'SimpleSource'
+        scale = '<ScaleOffset>255</ScaleOffset><ScaleRatio>0</ScaleRatio>' if alpha else ''
+        return ''.join(
+            f'<{kind}><SourceFilename relativeToVRT="0">{escape(path)}</SourceFilename><SourceBand>{band}</SourceBand>'
+            f'<SrcRect xOff="{sx}" yOff="{sy}" xSize="{sw}" ySize="{sh}"/><DstRect xOff="{dx}" yOff="{dy}" xSize="{sw}" ySize="{sh}"/>'
+            f'{scale}</{kind}>'
+            for path, sx, sy, sw, sh, dx, dy in rects
+        )
+
+    bands = ''.join(
+        f'<VRTRasterBand dataType="Byte" band="{band}"><ColorInterp>{interp}</ColorInterp>'
+        f'{sources(1 if band == 4 else band, band == 4)}</VRTRasterBand>'
+        for band, interp in ((1, 'Red'), (2, 'Green'), (3, 'Blue'), (4, 'Alpha'))
+    )
+    vrt = folder / 'source.vrt'
+    vrt.write_text(
+        f'<VRTDataset rasterXSize="{width + 2 * pad}" rasterYSize="{height}"><SRS>EPSG:4326</SRS>'
+        f'<GeoTransform>{-180 - pad * res_x!r}, {res_x!r}, 0, {top!r}, 0, {-res_y!r}</GeoTransform>{bands}</VRTDataset>\n'
+    )
+    return vrt
 
 
 def halve(a: np.ndarray) -> np.ndarray:
@@ -96,30 +166,34 @@ def halve(a: np.ndarray) -> np.ndarray:
     return ((s + 2) >> 2).astype(np.uint8)
 
 
-def write_tile(folder: str, z: int, x: int, y: int, rgb: np.ndarray, webp_quality: int, lossless_png: bool) -> None:
+def write_tile(folder: str, z: int, x: int, y: int, rgb: np.ndarray, webp_quality: int, lossless_png: bool, png: bool) -> None:
     d = Path(folder) / str(z) / str(x)
     d.mkdir(parents=True, exist_ok=True)
     webp = io.BytesIO()
     Image.fromarray(rgb, 'RGB').save(webp, 'WEBP', quality=webp_quality, method=6)
     (d / f'{y}.webp').write_bytes(webp.getvalue())
+    if not png:
+        return
     if lossless_png:
         image = Image.fromarray(rgb, 'RGB')
     else:
         with Image.open(webp) as decoded:
             image = decoded.convert('RGB')
     # oxipng compresses the PNG again without changing a pixel: about 13% smaller than zlib at level 9 of Pillow.
-    png = io.BytesIO()
-    image.save(png, 'PNG', compress_level=1)
-    (d / f'{y}.png').write_bytes(oxipng.optimize_from_memory(png.getvalue(), level=4))
+    data = io.BytesIO()
+    image.save(data, 'PNG', compress_level=1)
+    (d / f'{y}.png').write_bytes(oxipng.optimize_from_memory(data.getvalue(), level=4))
 
 
-def write_tiles(pool, folder, z, row0, image, tile_size, webp_quality, lossless_png):
+def write_tiles(pool, folder, z, row0, image, args):
     """Write each tile of `image`, a band of rows of zoom z whose first tile row is row0."""
+    ts = args.tile_size
     futures = []
-    for ty in range(image.shape[0] // tile_size):
-        for tx in range(image.shape[1] // tile_size):
-            tile = image[ty * tile_size : (ty + 1) * tile_size, tx * tile_size : (tx + 1) * tile_size]
-            futures.append(pool.submit(write_tile, folder, z, tx, row0 + ty, np.ascontiguousarray(tile), webp_quality, lossless_png))
+    for ty in range(image.shape[0] // ts):
+        for tx in range(image.shape[1] // ts):
+            tile = image[ty * ts : (ty + 1) * ts, tx * ts : (tx + 1) * ts]
+            futures.append(pool.submit(write_tile, folder, z, tx, row0 + ty, np.ascontiguousarray(tile), args.webp_quality,
+                                       args.lossless_png, not args.no_png))
     for f in futures:
         f.result()
 
@@ -128,47 +202,48 @@ def build(args) -> None:
     out = Path(args.out)
     folder = out / 'ofm' / args.name
     ts = args.tile_size
+    if (1 << args.maxzoom) > ts:
+        sys.exit(f'--maxzoom {args.maxzoom} is too high for tiles of {ts} pixels')
     size = ts << args.maxzoom
     res = 2 * EXTENT / size
 
-    print(f'Reading {args.source}', file=sys.stderr)
-    src, src_transform = read_source(args.source, args.pad)
-
-    # The zooms below the highest, filled band by band as the highest is warped.
-    lower = {z: np.empty((ts << z, ts << z, 3), dtype=np.uint8) for z in range(args.maxzoom)}
+    # The rows of each zoom below the highest, filled as the highest is warped: one row of tiles at a time.
+    strips = {z: np.empty((ts, ts << z, 3), dtype=np.uint8) for z in range(args.maxzoom)}
+    filled = dict.fromkeys(strips, 0)
 
     # Bands of rows, each a whole number of tile rows of every zoom down to the one that has a single row.
     band_rows = ts
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        for row0 in range(0, size, band_rows):
-            dst = np.zeros((4, band_rows, size), dtype=np.uint8)
-            reproject(
-                source=src,
-                src_transform=src_transform,
-                src_crs='EPSG:4326',
-                destination=dst,
-                dst_transform=from_origin(-EXTENT, EXTENT - row0 * res, res, res),
-                dst_crs='EPSG:3857',
-                resampling=Resampling.cubic,
-                num_threads=args.workers,
-            )
-            uncovered = int(np.count_nonzero(dst[3] != 255))
-            if uncovered:
-                sys.exit(f'Rows {row0} to {row0 + band_rows} of zoom {args.maxzoom}: {uncovered} pixels are not covered by the source')
+    with tempfile.TemporaryDirectory() as tmp, rasterio.Env(GDAL_CACHEMAX=1024), \
+            ProcessPoolExecutor(max_workers=args.workers) as pool:
+        print(f'Reading {", ".join(args.source)}', file=sys.stderr)
+        with rasterio.open(source_vrt(args.source, args.pad, Path(tmp))) as src:
+            for row0 in range(0, size, band_rows):
+                dst = np.zeros((4, band_rows, size), dtype=np.uint8)
+                reproject(
+                    source=rasterio.band(src, [1, 2, 3, 4]),
+                    destination=dst,
+                    dst_transform=from_origin(-EXTENT, EXTENT - row0 * res, res, res),
+                    dst_crs='EPSG:3857',
+                    resampling=Resampling.cubic,
+                    num_threads=args.workers,
+                )
+                uncovered = int(np.count_nonzero(dst[3] != 255))
+                if uncovered:
+                    sys.exit(f'Rows {row0} to {row0 + band_rows} of zoom {args.maxzoom}: {uncovered} pixels are not covered by the source')
 
-            image = np.ascontiguousarray(np.moveaxis(dst[:3], 0, -1))
-            write_tiles(pool, folder, args.maxzoom, row0 // ts, image, ts, args.webp_quality, args.lossless_png)
+                image = np.ascontiguousarray(np.moveaxis(dst[:3], 0, -1))
+                write_tiles(pool, folder, args.maxzoom, row0 // ts, image, args)
 
-            z, r = args.maxzoom, row0
-            while z > 0:
-                image = halve(image)
-                z, r = z - 1, r // 2
-                lower[z][r : r + image.shape[0]] = image
-            print(f'  zoom {args.maxzoom}: tile row {row0 // ts + 1} of {size // ts}', file=sys.stderr)
-
-        for z in range(args.maxzoom - 1, -1, -1):
-            print(f'  zoom {z}', file=sys.stderr)
-            write_tiles(pool, folder, z, 0, lower.pop(z), ts, args.webp_quality, args.lossless_png)
+                z, r = args.maxzoom, row0
+                while z > 0:
+                    image = halve(image)
+                    z, r = z - 1, r // 2
+                    strips[z][filled[z] : filled[z] + image.shape[0]] = image
+                    filled[z] += image.shape[0]
+                    if filled[z] == ts:
+                        write_tiles(pool, folder, z, r // ts, strips[z], args)
+                        filled[z] = 0
+                print(f'  zoom {args.maxzoom}: tile row {row0 // ts + 1} of {size // ts}', file=sys.stderr)
 
     write_pmtiles(args, folder, out / f'{args.name}.pmtiles')
 
@@ -176,14 +251,15 @@ def build(args) -> None:
         json.dumps(
             {
                 'name': args.name,
-                'source': Path(args.source).name,
+                'source': Path(args.source[0]).name if len(args.source) == 1 else sorted(Path(p).name for p in args.source),
                 'minzoom': 0,
                 'maxzoom': args.maxzoom,
                 'tile_size': ts,
                 'pad': args.pad,
                 'resampling': 'cubic warp to the highest zoom, 2x2 average for each lower zoom',
                 'webp_quality': args.webp_quality,
-                'png': 'lossless' if args.lossless_png else 'the WebP tiles decoded',
+                'png': 'none' if args.no_png else 'lossless' if args.lossless_png else 'the WebP tiles decoded',
+                **({'attribution': args.attribution} if args.attribution else {}),
                 'tools': {
                     'rasterio': rasterio.__version__,
                     'gdal': rasterio.__gdal_version__,
@@ -224,8 +300,10 @@ def write_pmtiles(args, folder: Path, path: Path) -> None:
             },
             {
                 'name': args.title,
-                # (No attribution: Natural Earth is in the public domain, and a map that shows the tiles needs no credit.)
-                'description': f'{args.title}, 1:10m, from Natural Earth. Tiles of {args.tile_size} pixels.',
+                # (No attribution by default: Natural Earth is in the public domain, and a map that shows its tiles needs
+                # no credit.)
+                'description': args.description or f'{args.title}, 1:10m, from Natural Earth. Tiles of {args.tile_size} pixels.',
+                **({'attribution': args.attribution} if args.attribution else {}),
                 'type': 'baselayer',
                 'format': 'webp',
                 'tileSize': args.tile_size,

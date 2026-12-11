@@ -1,6 +1,6 @@
-# Builds the tiles from the Natural Earth raster, checks them, and makes the release v<version> on GitHub with:
+# Builds the tiles, checks them, and makes the release v<version> on GitHub with:
 #
-# - ne2sr.pmtiles: the WebP tiles as one PMTiles archive
+# - ne2sr.pmtiles: the WebP tiles of Natural Earth II as one PMTiles archive
 # - ne2sr-ofm.tar.gz: ofm/ne2sr/{z}/{x}/{y}.webp and .png (the WebP decoded), as the natural_earth asset of OpenFreeMap
 # - ne2sr.build.json: the settings and the versions of the tools
 # - ne-regions.pmtiles: the names of the physical regions of Natural Earth, as vector tiles (scripts/regions.py)
@@ -9,9 +9,22 @@
 # - ne-basemap.build.json: its settings, the number of features of each layer and the versions of the tools
 # - us-detail.pmtiles: the United States in detail, from the Census Bureau, as vector tiles (scripts/usdetail.py)
 # - us-detail.build.json: its settings, the number of features of each layer and the versions of the tools
+# - blue-marble.pmtiles: NASA's Blue Marble Next Generation (July, with topography and bathymetry), WebP tiles
+# - blue-marble.build.json: its settings and the versions of the tools
+# - black-marble.pmtiles: NASA's Black Marble 2016 (the Earth at night), WebP tiles
+# - black-marble.build.json: its settings and the versions of the tools
 # - SHA256SUMS
 #
-# Start it from the Actions tab (Run workflow, on main) with the version.
+# Start it from the Actions tab (Run workflow, on main) with the version. A release has every file, but it builds only
+# the assets whose inputs changed since the previous release (a script, an entry of sources.json, requirements.txt) and
+# those that the previous release lacks; it copies the others from the previous release and checks them against its
+# SHA256SUMS. scripts/plan.py decides, and the step "Plan" says why for each asset. Two inputs change the plan:
+#
+# - rebuild: assets to build although their inputs did not change, or "all". Name an asset here after changing the
+#   arguments of its build in this file, which the plan does not see.
+# - reuse: assets to copy although their inputs changed, after checking that the change does not change their files.
+#
+# The assets: ne2sr, regions, basemap, usdetail, bluemarble, blackmarble.
 name: Release
 on:
   workflow_dispatch:
@@ -19,6 +32,14 @@ on:
       version:
         description: 'Version of the tiles, such as 1.0.0. The release is v<version>.'
         required: true
+      rebuild:
+        description: 'Assets to build although their inputs did not change (ne2sr regions basemap usdetail bluemarble blackmarble), or "all"'
+        required: false
+        default: ''
+      reuse:
+        description: 'Assets to copy from the previous release although their inputs changed (only when the change keeps their files the same)'
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -36,6 +57,9 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The tags, so that the plan compares the inputs with those of the previous release.
+          fetch-depth: 0
       - name: The version is new
         run: |
           if [ "$GITHUB_REF" != "refs/heads/main" ]; then
@@ -54,20 +78,59 @@ jobs:
       - run: pip install -r requirements.txt
       - run: sudo apt-get update -q && sudo apt-get install -y -q tippecanoe
       - run: python -m unittest discover tests
-      - name: Download the source
+      - name: Plan
+        id: plan
+        env:
+          REBUILD: ${{ inputs.rebuild }}
+          REUSE: ${{ inputs.reuse }}
+        run: |
+          mkdir -p work/previous work/release
+          # The latest release, if there is one.
+          PREVIOUS=$(gh release view --json tagName --jq .tagName 2>/dev/null || true)
+          if [ -n "$PREVIOUS" ]; then
+            gh release download "$PREVIOUS" --pattern SHA256SUMS --dir work/previous
+          fi
+          echo "previous=$PREVIOUS" >> "$GITHUB_OUTPUT"
+          python scripts/plan.py plan --previous "$PREVIOUS" --sums work/previous/SHA256SUMS \
+            --rebuild "$REBUILD" --reuse "$REUSE" --out "$GITHUB_OUTPUT" --verify work/previous/reuse.sha256
+      - name: Copy the unchanged assets from the previous release
+        if: steps.plan.outputs.copy != ''
+        env:
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
+          FILES: ${{ steps.plan.outputs.copy_files }}
+        run: |
+          patterns=()
+          for f in $FILES; do patterns+=(--pattern "$f"); done
+          gh release download "$PREVIOUS" "${patterns[@]}" --dir work/release
+          (cd work/release && sha256sum --check --strict ../previous/reuse.sha256)
+
+      - name: Download the source of ne2sr
+        if: steps.plan.outputs.ne2sr == 'true'
         run: echo "SOURCE=$(python scripts/fetch.py ne2sr work/src)" >> "$GITHUB_ENV"
-      - run: python scripts/build.py --source "$SOURCE" --out work/out
-      - run: python scripts/check.py --out work/out
+      - name: Build ne2sr
+        if: steps.plan.outputs.ne2sr == 'true'
+        run: |
+          python scripts/build.py --source "$SOURCE" --out work/out
+          python scripts/check.py --out work/out
+
       - name: Build the regions
+        if: steps.plan.outputs.regions == 'true'
         run: python scripts/regions.py --source "$(python scripts/fetch.py regions work/src)" --out work/out
-      - name: Build the base map
+
+      # The files of Natural Earth and the LSIB: the base map, and the sea around the United States in detail.
+      - name: Download the files of the base map
+        if: steps.plan.outputs.basemap == 'true' || steps.plan.outputs.usdetail == 'true'
         run: |
           python scripts/fetch.py lsib work/src/basemap
           python scripts/fetch.py basemap work/src/basemap
-          python scripts/basemap.py --source work/src/basemap --out work/out
+      - name: Build the base map
+        if: steps.plan.outputs.basemap == 'true'
+        run: python scripts/basemap.py --source work/src/basemap --out work/out
+
       # The files of the Census, kept between runs: its server refuses a file at times, and a run that stopped on one
       # downloads only those it lacks when it is run again.
       - uses: actions/cache/restore@v4
+        if: steps.plan.outputs.usdetail == 'true'
         with:
           path: work/src/usdetail
           key: usdetail-${{ hashFiles('sources.json') }}
@@ -75,40 +138,57 @@ jobs:
             usdetail-${{ hashFiles('sources.json') }}-
             usdetail-
       - name: Download the files of the Census
+        if: steps.plan.outputs.usdetail == 'true'
         run: python scripts/fetch.py usdetail work/src/usdetail
       - uses: actions/cache/save@v4
-        if: always()
+        if: always() && steps.plan.outputs.usdetail == 'true'
         with:
           path: work/src/usdetail
           key: usdetail-${{ hashFiles('sources.json') }}-${{ github.run_id }}
       - name: Build the United States in detail
+        if: steps.plan.outputs.usdetail == 'true'
         run: python scripts/usdetail.py --source work/src/usdetail --basemap work/src/basemap --out work/out
-      - name: Package
+
+      # The tile sets of NASA go to work/nasa, not work/out: ne2sr-ofm.tar.gz is made of work/out/ofm.
+      - name: Build Blue Marble
+        if: steps.plan.outputs.bluemarble == 'true'
         run: |
-          mkdir work/release
-          # The same bytes for the same tiles: sorted names, fixed times and owners, no name or time in the gzip header.
-          tar --sort=name --mtime='2012-07-16 00:00Z' --owner=0 --group=0 --numeric-owner -C work/out -cf - ofm \
-            | gzip -n -9 > work/release/ne2sr-ofm.tar.gz
-          cp work/out/ne2sr.pmtiles work/out/ne2sr.build.json work/out/ne-regions.pmtiles work/out/ne-regions.build.json \
-            work/out/ne-basemap.pmtiles work/out/ne-basemap.build.json work/out/us-detail.pmtiles work/out/us-detail.build.json \
-            work/release/
+          python scripts/build.py --source "$(python scripts/fetch.py bluemarble work/src/bluemarble)" --out work/nasa \
+            --name blue-marble --title 'Blue Marble Next Generation' --maxzoom 6 --no-png \
+            --description "NASA's Blue Marble Next Generation with topography and bathymetry, $(jq -r .bluemarble.version sources.json), from NASA Earth Observatory. Tiles of 512 pixels." \
+            --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/">NASA</a>'
+          python scripts/check.py --out work/nasa --name blue-marble --ext webp
+      - name: Build Black Marble
+        if: steps.plan.outputs.blackmarble == 'true'
+        run: |
+          python scripts/build.py --source "$(python scripts/fetch.py blackmarble work/src/blackmarble)"/*.tif --out work/nasa \
+            --name black-marble --title 'Black Marble 2016' --maxzoom 7 --no-png \
+            --description "NASA's Black Marble $(jq -r .blackmarble.version sources.json), the Earth at night, from NASA Earth Observatory. Tiles of 512 pixels." \
+            --attribution '<a href="https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/">NASA</a>'
+          python scripts/check.py --out work/nasa --name black-marble --ext webp
+
+      - name: Package
+        env:
+          NE2SR: ${{ steps.plan.outputs.ne2sr }}
+        run: |
+          if [ "$NE2SR" = true ]; then
+            # The same bytes for the same tiles: sorted names, fixed times and owners, no name or time in the gzip header.
+            tar --sort=name --mtime='2012-07-16 00:00Z' --owner=0 --group=0 --numeric-owner -C work/out -cf - ofm \
+              | gzip -n -9 > work/release/ne2sr-ofm.tar.gz
+          fi
+          # The archives and build files of the assets that this run built (the others were copied above).
+          for f in work/out/*.pmtiles work/out/*.build.json work/nasa/*.pmtiles work/nasa/*.build.json; do
+            if [ -e "$f" ]; then cp "$f" work/release/; fi
+          done
+          for f in $(python scripts/plan.py files); do
+            if [ ! -f "work/release/$f" ]; then echo "::error::The release lacks $f."; exit 1; fi
+          done
           (cd work/release && sha256sum * > SHA256SUMS)
           ls -l work/release
       - name: Make the release
+        env:
+          PREVIOUS: ${{ steps.plan.outputs.previous }}
+          BUILT: ${{ steps.plan.outputs.build }}
         run: |
-          {
-            echo "Natural Earth II with Shaded Relief (1:10m) as Web Mercator tiles of 512 pixels, zooms 0 to 6."
-            echo
-            echo "Source: \`$(jq -r .ne2sr.url sources.json)\` (Natural Earth raster $(jq -r .ne2sr.version sources.json)), SHA-256 \`$(jq -r .ne2sr.sha256 sources.json)\`."
-            echo
-            echo "The names of the physical regions of Natural Earth as vector tiles, zooms 0 to 5 (\`ne-regions.pmtiles\`). Source: \`$(jq -r .regions.url sources.json)\` (Natural Earth $(jq -r .regions.version sources.json)), SHA-256 \`$(jq -r .regions.sha256 sources.json)\`."
-            echo
-            echo "A base map from the vector data of Natural Earth at 1:10m as vector tiles, zooms 0 to 7 (\`ne-basemap.pmtiles\`). Source: the GeoJSON files of \`$(jq -r .basemap.url sources.json)\` (Natural Earth $(jq -r .basemap.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256; the borders of countries of the Large Scale International Boundaries of the Department of State, \`$(jq -r .lsib.url sources.json)\` ($(jq -r .lsib.version sources.json)), SHA-256 \`$(jq -r .lsib.sha256 sources.json)\`."
-            echo
-            echo "The United States in detail as vector tiles, zooms 7 to 10 (\`us-detail.pmtiles\`): the borders of states and counties and the urban areas of the Census Bureau at 1:500,000, and the water and the primary and secondary roads of TIGER/Line, in the layers of the base map. Source: the files of \`$(jq -r .usdetail.url sources.json)\` ($(jq -r .usdetail.version sources.json)) listed in \`sources.json\`, each checked by its SHA-256."
-            echo
-            echo '```'
-            cat work/release/SHA256SUMS
-            echo '```'
-          } > "$RUNNER_TEMP/notes.md"
+          python scripts/plan.py notes --previous "$PREVIOUS" --built "$BUILT" --sums work/release/SHA256SUMS > "$RUNNER_TEMP/notes.md"
           gh release create "v$VERSION" work/release/* --target "$GITHUB_SHA" --title "v$VERSION" --notes-file "$RUNNER_TEMP/notes.md"
