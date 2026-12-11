@@ -1,5 +1,7 @@
 """Build tiles of a small synthetic world and check them. Run with: python -m unittest discover tests"""
 
+import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -12,6 +14,11 @@ from PIL import Image
 from rasterio.transform import from_origin
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def build_row_latitude(row: int, size: int) -> float:
+    """The latitude of the center of a row of pixels of a world `size` pixels high (row_latitude of build.py)."""
+    return math.degrees(math.atan(math.sinh(math.pi * (1 - 2 * (row + 0.5) / size))))
 WIDTH, HEIGHT = 720, 360
 
 
@@ -158,6 +165,34 @@ class Pipeline(unittest.TestCase):
                 metadata = Reader(MmapSource(f)).metadata()
             self.assertEqual(metadata['attribution'], credit)
             self.assertEqual(metadata['description'], 'A test.')
+
+    def test_pole_feather(self):
+        # The rows past the latitude blend into one color for each pole, so a globe that stretches the outermost row
+        # to the pole draws one color there; the rows nearer the equator are those of the build without it.
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            result = run('scripts/build.py', '--source', str(self.dir / 'world.tif'), '--out', str(out),
+                         '--maxzoom', '2', '--tile-size', '256', '--workers', '2', '--lossless-png', '--pole-feather', '60')
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('pole_feather', json.loads((out / 'ne2sr.build.json').read_text()))
+            for z in range(3):
+                n = 1 << z
+                row = lambda root, y: np.concatenate([np.asarray(Image.open(root / 'ofm/ne2sr' / str(z) / str(x) / f'{y}.png').convert('RGB'))
+                                                      for x in range(n)], axis=1).astype(int)
+                top, bottom = row(out, 0)[0], row(out, n - 1)[-1]
+                self.assertLessEqual(np.ptp(top, axis=0).max(), 1, f'zoom {z}: the top row varies')
+                self.assertLessEqual(np.ptp(bottom, axis=0).max(), 1, f'zoom {z}: the bottom row varies')
+                plain = row(self.lossless, 0)[0]
+                self.assertGreater(np.ptp(plain, axis=0).max(), 1, f'zoom {z}: the test world has a varied top row')
+            # Zoom 2 has 1024 rows: the middle tile rows (y 1 and 2, below 66.5 degrees) are those of the plain build.
+            for x in range(4):
+                for y in (1, 2):
+                    tile = Path('ofm/ne2sr/2') / str(x) / f'{y}.png'
+                    a = np.asarray(Image.open(out / tile)).astype(int)
+                    b = np.asarray(Image.open(self.lossless / tile)).astype(int)
+                    lat = [build_row_latitude(y * 256 + i, 1024) for i in range(256)]
+                    keep = np.abs(np.array(lat)) < 60
+                    self.assertTrue(np.array_equal(a[keep], b[keep]), tile)
 
     def test_check_finds_a_clear_column(self):
         # A tile with a transparent last column, as in the tiles of OpenFreeMap: the check must fail.
